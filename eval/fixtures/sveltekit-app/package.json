@@ -1,0 +1,10 @@
+{
+  "name": "sveltekit-app",
+  "private": true,
+  "devDependencies": {
+    "svelte": "^5",
+    "@sveltejs/kit": "^2",
+    "vite": "^7",
+    "@playwright/test": "^1"
+  }
+}

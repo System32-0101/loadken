@@ -15,5 +15,5 @@
     "noEmit": true
   },
   "include": ["packages", "eval"],
-  "exclude": ["**/node_modules", "**/dist"]
+  "exclude": ["**/node_modules", "**/dist", "eval/fixtures"]
 }

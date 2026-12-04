@@ -2,12 +2,13 @@
   "name": "nest-mongoose",
   "private": true,
   "dependencies": {
-    "@nestjs/common": "^11.0.0",
-    "@nestjs/core": "^11.0.0",
-    "@nestjs/mongoose": "^11.0.0",
-    "mongoose": "^8.0.0"
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "@nestjs/mongoose": "^11",
+    "mongoose": "^8"
   },
   "devDependencies": {
-    "jest": "^30.0.0"
+    "jest": "^30",
+    "typescript": "^5"
   }
 }

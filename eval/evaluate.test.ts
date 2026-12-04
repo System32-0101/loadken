@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type Case, cases } from "./cases.ts";
 import { evaluate } from "./evaluate.ts";
 
-const base = { fixture: "nest-mongoose", prompt: "" } as const;
+const base = { fixture: "nest-mongoose", prompt: "", intents: [] };
 
 const selecting =
   (...ids: string[]) =>

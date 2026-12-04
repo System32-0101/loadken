@@ -19,7 +19,10 @@ console.log(`## Evaluation: keyword baseline, ${cases.length} cases
 
 | Case | Missing from top 3 | Unwanted |
 | --- | --- | --- |
-${results.map((r) => `| ${r.id} | ${list(r.missing)} | ${list(r.unwanted)} |`).join("\n")}`);
+${results
+  .filter((r) => r.missing.length || r.unwanted.length)
+  .map((r) => `| ${r.id} | ${list(r.missing)} | ${list(r.unwanted)} |`)
+  .join("\n")}`);
 
 // Kept out of the report, which has to be identical on every run.
 console.error(`\nSelection latency p95: ${summary.p95.toFixed(2)} ms`);

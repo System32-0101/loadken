@@ -1,0 +1,13 @@
+{
+  "name": "vue-vite",
+  "private": true,
+  "dependencies": {
+    "vue": "^3",
+    "pinia": "^3"
+  },
+  "devDependencies": {
+    "vite": "^7",
+    "vitest": "^3",
+    "typescript": "^5"
+  }
+}

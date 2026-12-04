@@ -6,7 +6,7 @@ Early development: nothing to install yet.
 
 ## Development
 
-Requires Node 22+, pnpm and Bun.
+Working on Kynter itself requires Node 22+, pnpm and Bun. Using it will only need Node.
 
 ```sh
 pnpm install

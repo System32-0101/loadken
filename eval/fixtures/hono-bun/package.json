@@ -1,0 +1,11 @@
+{
+  "name": "hono-bun",
+  "private": true,
+  "dependencies": {
+    "hono": "^4",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

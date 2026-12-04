@@ -1,0 +1,22 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    devDependencies:
+      '@playwright/test':
+        specifier: ^1
+        version: 1.65.2
+      '@sveltejs/kit':
+        specifier: ^2
+        version: 2.70.4(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@7.3.8))(svelte@5.60.2)(vite@7.3.8)
+      svelte:
+        specifier: ^5
+        version: 5.60.2
+      vite:
+        specifier: ^7
+        version: 7.3.8

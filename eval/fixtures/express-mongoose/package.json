@@ -1,0 +1,9 @@
+{
+  "name": "express-mongoose",
+  "private": true,
+  "dependencies": {
+    "express": "^5",
+    "mongoose": "^8",
+    "jsonwebtoken": "^9"
+  }
+}

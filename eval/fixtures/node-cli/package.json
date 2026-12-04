@@ -1,0 +1,11 @@
+{
+  "name": "node-cli",
+  "private": true,
+  "dependencies": {
+    "commander": "^14"
+  },
+  "devDependencies": {
+    "vitest": "^3",
+    "typescript": "^5"
+  }
+}

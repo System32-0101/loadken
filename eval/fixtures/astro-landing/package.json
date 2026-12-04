@@ -1,0 +1,10 @@
+{
+  "name": "astro-landing",
+  "private": true,
+  "dependencies": {
+    "astro": "^5"
+  },
+  "devDependencies": {
+    "tailwindcss": "^4"
+  }
+}

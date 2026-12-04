@@ -1,0 +1,14 @@
+{
+  "name": "fastify-drizzle",
+  "private": true,
+  "dependencies": {
+    "fastify": "^5",
+    "drizzle-orm": "^0.44",
+    "pg": "^8"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31",
+    "vitest": "^3",
+    "typescript": "^5"
+  }
+}

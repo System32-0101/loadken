@@ -1,0 +1,8 @@
+{
+  "name": "nuxt-blog",
+  "private": true,
+  "dependencies": {
+    "nuxt": "^4",
+    "vue": "^3"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "pnpm-monorepo",
+  "private": true,
+  "devDependencies": {
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}
