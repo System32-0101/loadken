@@ -1,7 +1,7 @@
 import { type Intent, normalize } from "@kynter/taxonomy";
 import { classifyIntents } from "./intent.ts";
 import type { ProjectProfile } from "./profile.ts";
-import { hasAlternatives, projectTechnologies, technologiesIn } from "./technology.ts";
+import { projectTechnologies, stackOf, technologiesIn } from "./technology.ts";
 
 export interface Resource {
   /** Kind and name, such as "skill:nestjs-auth" or "docs:react". */
@@ -29,22 +29,28 @@ export function shortlist<T extends Resource>(
   const available = new Set([...project, ...technologiesIn(prompt)]);
   const intents = Object.entries(classifyIntents(prompt)) as [Intent, number][];
   const promptWords = words(prompt);
+  const sameIntent = (text: string) => {
+    const about = focus(text);
+    return intents.reduce((sum, [id, weight]) => sum + weight * (about[id] ?? 0), 0);
+  };
 
   const scored = resources.map((resource) => {
-    const [kind, name = ""] = resource.id.split(":");
+    const [kind, slug = ""] = resource.id.split(":");
+    const name = slug.replaceAll("-", " ");
     const text = `${name} ${resource.description}`;
-    const specific = technologiesIn(text).filter(hasAlternatives);
+    const named = stackOf(name);
+    const specific = named.length ? named : stackOf(resource.description);
     const inStack = specific.some((id) => available.has(id));
     // A new project has no stack to compare with.
     if (project.size && specific.length && !inStack) return { resource, score: 0 };
 
+    // The name says what a resource is for better than a long description does.
     // The word "documentation" in the description of some docs says nothing about the task.
-    const about = focus(kind === "docs" ? name : text);
-    const sameIntent = intents.reduce((sum, [id, weight]) => sum + weight * (about[id] ?? 0), 0);
+    const intent = sameIntent(name) + (kind === "docs" ? 0 : sameIntent(resource.description));
     const sameWords = words(text).intersection(promptWords).size / (promptWords.size || 1);
     // Made for this stack: worth offering for any task, even when its intent was missed.
     const stack = inStack && intents.length ? 0.2 : 0;
-    return { resource, score: sameIntent + sameWords + stack };
+    return { resource, score: intent + sameWords + stack };
   });
 
   const best = Math.max(...scored.map(({ score }) => score));

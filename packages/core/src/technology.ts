@@ -22,5 +22,12 @@ export function projectTechnologies({ dependencies, signals }: ProjectProfile): 
   return new Set(used);
 }
 
-/** Whether a technology has alternatives, so it only makes sense in projects that use it. */
-export const hasAlternatives = (id: string) => all[id]?.slot !== undefined;
+/**
+ * Technologies with alternatives that a text names: what it says only helps projects that use them.
+ * "React Native" is not about React in general, so implied technologies do not count.
+ */
+export function stackOf(text: string): string[] {
+  const named = technologiesIn(text);
+  const implied = new Set(named.flatMap((id) => all[id]?.implies ?? []));
+  return named.filter((id) => all[id]?.slot && !implied.has(id));
+}

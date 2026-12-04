@@ -53,6 +53,20 @@ export const technologies = {
     slot: "site",
   },
   astro: { aliases: "astro", packages: ["astro"], intents: ["frontend"], slot: "site" },
+  "react-native": {
+    aliases: "react+native expo",
+    packages: ["react-native", "expo"],
+    intents: ["frontend"],
+    implies: ["react"],
+    slot: "site",
+  },
+  supabase: {
+    aliases: "supabase",
+    packages: ["@supabase/supabase-js", "@supabase/ssr"],
+    intents: ["database", "backend"],
+    implies: ["postgresql"],
+    slot: "data",
+  },
   tailwind: { aliases: "tailwind*", packages: ["tailwindcss"], intents: ["frontend"] },
   vite: { aliases: "vite", packages: ["vite"] },
   prisma: {
