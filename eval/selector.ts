@@ -40,11 +40,10 @@ export const kynterSelector: Selector = ({ prompt, projectDir, catalog }) => {
   const selected = shortlist(prompt, profileProject(projectDir), catalog);
   return {
     ids: selected.map(({ id }) => id),
-    text: selected.length
-      ? recommend(
-          selected.map((resource) => ({ ...resource, path: resource.id })),
-          {},
-        )
-      : "",
+    text: recommend({
+      always: [],
+      suggested: selected.map((resource) => ({ ...resource, path: resource.id })),
+      ask: true,
+    }),
   };
 };

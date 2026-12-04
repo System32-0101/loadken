@@ -68,17 +68,26 @@ test("says nothing when no skill fits", () => {
   expect(hook("Gracias")).toMatchObject({ code: 0, stdout: "" });
 });
 
-test("kynter.json makes the agent ask first", async () => {
+test("asks by default, and kynter.json lets the agent choose", async () => {
   const config = join(project, "kynter.json");
-  expect(context("Add a form")).not.toContain("ask the user");
-
-  await Bun.write(config, '{ "ask": true }');
   expect(context("Add a form")).toContain("ask the user");
+
+  await Bun.write(config, '{ "ask": false }');
+  expect(context("Add a form")).not.toContain("ask the user");
 
   await Bun.write(config, "{ ask");
   expect(hook("Add a form")).toMatchObject({
     code: 1,
     stderr: expect.stringContaining("kynter.json"),
   });
+  await rm(config);
+});
+
+test("skills the user always wants come with any prompt and are not suggested again", async () => {
+  const config = join(dir, "home/.kynter.json");
+  await Bun.write(config, '{ "always": ["react-forms"] }');
+
+  expect(context("Gracias")).toContain("always wants");
+  expect(context("Add a form").match(/- react-forms/g)).toHaveLength(1);
   await rm(config);
 });
