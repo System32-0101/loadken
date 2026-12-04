@@ -10,7 +10,7 @@ export interface Technology {
   /** Other technologies that come with it. */
   implies?: string[];
   /** Technologies in the same slot replace each other: Jest or Vitest. */
-  slot?: "server" | "ui" | "site" | "data" | "unit-tests";
+  slot?: "database" | "server" | "ui" | "site" | "data" | "unit-tests";
 }
 
 export const technologies = {
@@ -69,13 +69,24 @@ export const technologies = {
     implies: ["mongodb"],
     slot: "data",
   },
-  mongodb: { aliases: "mongo mongodb", packages: ["mongodb"], intents: ["database"] },
+  mongodb: {
+    aliases: "mongo mongodb",
+    packages: ["mongodb"],
+    intents: ["database"],
+    slot: "database",
+  },
   postgresql: {
     aliases: "postgres postgresql",
     packages: ["pg", "postgres"],
     intents: ["database"],
+    slot: "database",
   },
-  mysql: { aliases: "mysql mariadb", packages: ["mysql2"], intents: ["database"] },
+  mysql: {
+    aliases: "mysql mariadb",
+    packages: ["mysql2"],
+    intents: ["database"],
+    slot: "database",
+  },
   jest: { aliases: "jest", packages: ["jest"], intents: ["testing"], slot: "unit-tests" },
   vitest: { aliases: "vitest", packages: ["vitest"], intents: ["testing"], slot: "unit-tests" },
   playwright: { aliases: "playwright", packages: ["@playwright/test"], intents: ["testing"] },

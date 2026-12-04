@@ -1,3 +1,5 @@
+import { recommend } from "../packages/cli/src/hook.ts";
+import { profileProject, shortlist } from "../packages/core/src/index.ts";
 import type { Resource } from "./catalog.ts";
 
 export interface Selection {
@@ -31,5 +33,18 @@ export const keywordSelector: Selector = ({ prompt, catalog }) => {
   return {
     ids: selected.map(({ id }) => id),
     text: selected.map(({ id, description }) => `- ${id}: ${description}`).join("\n"),
+  };
+};
+
+export const kynterSelector: Selector = ({ prompt, projectDir, catalog }) => {
+  const selected = shortlist(prompt, profileProject(projectDir), catalog);
+  return {
+    ids: selected.map(({ id }) => id),
+    text: selected.length
+      ? recommend(
+          selected.map((resource) => ({ ...resource, path: resource.id })),
+          {},
+        )
+      : "",
   };
 };

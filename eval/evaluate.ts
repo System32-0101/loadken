@@ -11,7 +11,9 @@ export interface CaseResult {
   missing: string[];
   unwanted: string[];
   forbidden: string[];
-  /** Null when the case requires nothing. */
+  /** Share of the required resources in the whole list. Null when the case requires nothing. */
+  listed: number | null;
+  /** The same within the top 3. */
   recall: number | null;
   reciprocalRank: number | null;
   falsePositives: number;
@@ -39,9 +41,12 @@ async function evaluateCase(select: Selector, testCase: Case): Promise<CaseResul
   return {
     id: testCase.id,
     selected: ids,
-    missing: required.filter((id) => !top.includes(id)),
+    missing: required.filter((id) => !ids.includes(id)),
     unwanted,
     forbidden: ids.filter((id) => forbidden.includes(id)),
+    listed: required.length
+      ? required.filter((id) => ids.includes(id)).length / required.length
+      : null,
     recall: required.length ? found / Math.min(K, required.length) : null,
     reciprocalRank: required.length ? (firstHit < 0 ? 0 : 1 / (firstHit + 1)) : null,
     falsePositives: ids.length ? unwanted.length / ids.length : 0,
@@ -65,6 +70,7 @@ export async function evaluate(select: Selector, cases: Case[]) {
   return {
     results,
     summary: {
+      listed: mean(results.map((r) => r.listed)),
       recall: mean(results.map((r) => r.recall)),
       mrr: mean(results.map((r) => r.reciprocalRank)),
       falsePositives: mean(results.map((r) => r.falsePositives)),

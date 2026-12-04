@@ -1,31 +1,33 @@
 import { cases } from "./cases.ts";
 import { evaluate } from "./evaluate.ts";
 import { intentScores } from "./intents.ts";
-import { keywordSelector } from "./selector.ts";
+import { keywordSelector, kynterSelector } from "./selector.ts";
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const list = (ids: string[]) => ids.join(", ") || "-";
 
-const { results, summary } = await evaluate(keywordSelector, cases);
+const { summary: keyword } = await evaluate(keywordSelector, cases);
+const { summary: kynter, results } = await evaluate(kynterSelector, cases);
 
-console.log(`## Evaluation: keyword baseline, ${cases.length} cases
+console.log(`## Evaluation, ${cases.length} cases
 
-| Metric | Value |
-| --- | --- |
-| Recall@3 | ${percent(summary.recall)} |
-| MRR | ${summary.mrr.toFixed(2)} |
-| False positives | ${percent(summary.falsePositives)} |
-| Cases with a forbidden resource | ${percent(summary.forbidden)} |
-| Injected tokens, mean (estimated) | ${summary.tokens.toFixed(0)} |
+| Metric | Keyword search | Kynter |
+| --- | --- | --- |
+| Required resources in the list | ${percent(keyword.listed)} | ${percent(kynter.listed)} |
+| Recall@3 | ${percent(keyword.recall)} | ${percent(kynter.recall)} |
+| MRR | ${keyword.mrr.toFixed(2)} | ${kynter.mrr.toFixed(2)} |
+| Unwanted resources in the list | ${percent(keyword.falsePositives)} | ${percent(kynter.falsePositives)} |
+| Cases with a forbidden resource | ${percent(keyword.forbidden)} | ${percent(kynter.forbidden)} |
+| Injected tokens, mean (estimated) | ${keyword.tokens.toFixed(0)} | ${kynter.tokens.toFixed(0)} |
 
 Intent detection, F1: ${intentScores.known.toFixed(2)} on known prompts, ${intentScores.unseen.toFixed(2)} on unseen ones.
 
-| Case | Missing from top 3 | Unwanted |
+| Case | Missing | Unwanted |
 | --- | --- | --- |
 ${results
-  .filter((r) => r.missing.length || r.unwanted.length)
+  .filter((r) => r.missing.length || r.forbidden.length)
   .map((r) => `| ${r.id} | ${list(r.missing)} | ${list(r.unwanted)} |`)
   .join("\n")}`);
 
 // Kept out of the report, which has to be identical on every run.
-console.error(`\nSelection latency p95: ${summary.p95.toFixed(2)} ms`);
+console.error(`\nSelection latency p95: ${kynter.p95.toFixed(2)} ms`);

@@ -16,5 +16,9 @@
   },
   "scripts": {
     "build": "bun build src/main.ts --target=node --outdir=dist"
+  },
+  "devDependencies": {
+    "@kynter/core": "workspace:*",
+    "@kynter/providers": "workspace:*"
   }
 }

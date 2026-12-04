@@ -1,0 +1,56 @@
+import { type Intent, normalize } from "@kynter/taxonomy";
+import { classifyIntents } from "./intent.ts";
+import type { ProjectProfile } from "./profile.ts";
+import { hasAlternatives, projectTechnologies, technologiesIn } from "./technology.ts";
+
+export interface Resource {
+  /** Kind and name, such as "skill:nestjs-auth" or "docs:react". */
+  id: string;
+  description: string;
+}
+
+const words = (text: string) => new Set(normalize(text).match(/[a-z\d]{4,}/g));
+
+/** How much of a text is about each intent. Long descriptions touch many, so they add up to 1. */
+function focus(text: string): Partial<Record<Intent, number>> {
+  const found = Object.entries(classifyIntents(text));
+  const total = found.reduce((sum, [, weight]) => sum + weight, 0);
+  return Object.fromEntries(found.map(([intent, weight]) => [intent, weight / total]));
+}
+
+/** Resources that fit the project, the most likely to help with the prompt first. */
+export function shortlist<T extends Resource>(
+  prompt: string,
+  profile: ProjectProfile,
+  resources: readonly T[],
+  limit = 8,
+): T[] {
+  const project = projectTechnologies(profile);
+  const available = new Set([...project, ...technologiesIn(prompt)]);
+  const intents = Object.entries(classifyIntents(prompt)) as [Intent, number][];
+  const promptWords = words(prompt);
+
+  const scored = resources.map((resource) => {
+    const [kind, name = ""] = resource.id.split(":");
+    const text = `${name} ${resource.description}`;
+    const specific = technologiesIn(text).filter(hasAlternatives);
+    const inStack = specific.some((id) => available.has(id));
+    // A new project has no stack to compare with.
+    if (project.size && specific.length && !inStack) return { resource, score: 0 };
+
+    // The word "documentation" in the description of some docs says nothing about the task.
+    const about = focus(kind === "docs" ? name : text);
+    const sameIntent = intents.reduce((sum, [id, weight]) => sum + weight * (about[id] ?? 0), 0);
+    const sameWords = words(text).intersection(promptWords).size / (promptWords.size || 1);
+    // Made for this stack: worth offering for any task, even when its intent was missed.
+    const stack = inStack && intents.length ? 0.2 : 0;
+    return { resource, score: sameIntent + sameWords + stack };
+  });
+
+  const best = Math.max(...scored.map(({ score }) => score));
+  return scored
+    .filter(({ score }) => score > 0 && score >= best * 0.3)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ resource }) => resource);
+}

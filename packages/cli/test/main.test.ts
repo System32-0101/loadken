@@ -5,30 +5,80 @@ import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 
 // Runs the built file with Node, because users run it through npx without Bun.
-let outdir: string;
+let dir: string;
+let project: string;
 
 beforeAll(async () => {
-  outdir = await mkdtemp(join(tmpdir(), "kynter-cli-"));
-  await Bun.write(join(outdir, "package.json"), '{"type":"module"}');
+  dir = await mkdtemp(join(tmpdir(), "kynter-cli-"));
+  project = join(dir, "project");
+  await Bun.write(join(dir, "package.json"), '{"type":"module"}');
   const build = await Bun.build({
     entrypoints: [join(import.meta.dir, "../src/main.ts")],
     target: "node",
-    outdir,
+    outdir: dir,
   });
   expect(build.success).toBe(true);
+
+  const skill = (name: string, description: string) =>
+    Bun.write(
+      join(dir, "home/.agents/skills", name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: >\n  ${description}\n---\n`,
+    );
+  await skill("react-forms", "Build React forms");
+  await skill("vue-forms", "Build Vue forms");
+  await skill("broken", '"unclosed');
+  await Bun.write(join(project, "package.json"), '{"dependencies":{"react":"^19"}}');
 });
 
-afterAll(() => rm(outdir, { recursive: true, force: true }));
+afterAll(() => rm(dir, { recursive: true, force: true }));
 
-function kynter(...args: string[]) {
-  const run = Bun.spawnSync(["node", join(outdir, "main.js"), ...args]);
-  return { code: run.exitCode, stdout: run.stdout.toString().trim() };
+function kynter(args: string[], input?: object) {
+  const home = join(dir, "home");
+  const run = Bun.spawnSync(["node", join(dir, "main.js"), ...args], {
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+    stdin: Buffer.from(JSON.stringify(input ?? {})),
+  });
+  return {
+    code: run.exitCode,
+    stdout: run.stdout.toString().trim(),
+    stderr: run.stderr.toString(),
+  };
 }
 
+const hook = (prompt: string) => kynter(["hook"], { prompt, cwd: project });
+const context = (prompt: string): string =>
+  JSON.parse(hook(prompt).stdout).hookSpecificOutput.additionalContext;
+
 test("prints its version under Node", () => {
-  expect(kynter("--version")).toEqual({ code: 0, stdout: pkg.version });
+  expect(kynter(["--version"])).toMatchObject({ code: 0, stdout: pkg.version });
 });
 
-test("rejects unknown options", () => {
-  expect(kynter("--nope").code).toBe(1);
+test("rejects unknown options and commands", () => {
+  expect(kynter(["--nope"]).code).toBe(1);
+  expect(kynter(["nope"]).code).toBe(1);
+});
+
+test("recommends installed skills that fit the project", () => {
+  const text = context("Haz el formulario de contacto");
+  expect(text).toContain("react-forms");
+  expect(text).not.toContain("vue-forms");
+});
+
+test("says nothing when no skill fits", () => {
+  expect(hook("Gracias")).toMatchObject({ code: 0, stdout: "" });
+});
+
+test("kynter.json makes the agent ask first", async () => {
+  const config = join(project, "kynter.json");
+  expect(context("Add a form")).not.toContain("ask the user");
+
+  await Bun.write(config, '{ "ask": true }');
+  expect(context("Add a form")).toContain("ask the user");
+
+  await Bun.write(config, "{ ask");
+  expect(hook("Add a form")).toMatchObject({
+    code: 1,
+    stderr: expect.stringContaining("kynter.json"),
+  });
+  await rm(config);
 });
