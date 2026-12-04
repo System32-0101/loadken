@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { profileProject, projectTechnologies } from "@kynter/core";
 import { localSkills } from "@kynter/providers";
-import { choose, dim, printMarked } from "./ui.ts";
+import { choose, dim, link, printMarked } from "./ui.ts";
 
 interface Agent {
   id: string;
@@ -96,7 +96,8 @@ export async function init(cwd: string, given?: string[]) {
   }
 
   console.log();
-  await printMarked("Kynter", dim("The right skill for every prompt"));
+  await printMarked("Kynter", "The right skill for every prompt");
+  console.log(`  ${dim("made by Systemm32 at")} ${link("dmrstudio.dev", "https://dmrstudio.dev")}`);
   const technologies = [...projectTechnologies(profileProject(cwd))];
   console.log(`\n  ${dim("Project")}  ${technologies.join(", ") || "no known technologies yet"}`);
   console.log(`  ${dim("Skills")}   ${localSkills(cwd).length} installed`);

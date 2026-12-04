@@ -17,6 +17,10 @@ const style = (code: string, text: string) => (hasColor && text ? `${code}${text
 export const mark = (text: string) => style(MARKER, text);
 export const dim = (text: string) => style("\x1b[2m", text);
 
+/** Clickable in terminals that support links, underlined text in the rest. */
+export const link = (text: string, url: string) =>
+  hasColor ? `\x1b]8;;${url}\x07${style("\x1b[2;4m", text)}\x1b]8;;\x07` : text;
+
 /** Prints a line while a highlighter runs over its first words. */
 export async function printMarked(text: string, rest = "") {
   const padded = ` ${text} `;
