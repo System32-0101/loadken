@@ -1,0 +1,58 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { profileProject } from "../src/index.ts";
+
+const fixtures = join(import.meta.dir, "../../../eval/fixtures");
+
+const expected: Record<string, [packageManager: string, ...signals: string[]]> = {
+  "astro-landing": ["npm"],
+  "express-mongoose": ["npm"],
+  "express-prisma": ["npm", "mysql"],
+  "fastify-drizzle": ["pnpm", "docker"],
+  "hono-bun": ["bun"],
+  "nest-mongoose": ["pnpm", "docker", "nest-modules"],
+  "nest-prisma": ["npm", "docker", "postgresql"],
+  "next-pages": ["npm", "next-pages-router"],
+  "next-shop": ["pnpm", "next-app-router"],
+  "node-cli": ["pnpm", "github-actions"],
+  "nuxt-blog": ["pnpm"],
+  "pnpm-monorepo": ["pnpm", "monorepo"],
+  "react-vite": ["bun"],
+  "sveltekit-app": ["pnpm"],
+  "vue-vite": ["npm"],
+};
+
+test.each(Object.entries(expected))("profiles %s", async (name, [packageManager, ...signals]) => {
+  const dir = join(fixtures, name);
+  const profile = profileProject(dir);
+  expect(profile).toMatchObject({ packageManager, signals });
+
+  const manifest = await Bun.file(join(dir, "package.json")).json();
+  const ranges: Record<string, string> = { ...manifest.dependencies, ...manifest.devDependencies };
+  for (const [dependency, range] of Object.entries(ranges)) {
+    expect(Bun.semver.satisfies(profile.dependencies[dependency] ?? "", range)).toBe(true);
+  }
+});
+
+test("covers a whole monorepo from its root, and one package from its folder", () => {
+  const root = join(fixtures, "pnpm-monorepo");
+  const names = (dir: string) => Object.keys(profileProject(dir).dependencies).sort();
+
+  expect(names(root)).toContain("next");
+  expect(names(root)).toContain("@nestjs/core");
+  expect(names(join(root, "apps/api"))).toEqual(["@nestjs/common", "@nestjs/core"]);
+});
+
+test("leaves versions unknown without a lockfile", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "kynter-profile-"));
+  await Bun.write(join(dir, "package.json"), '{"dependencies":{"express":"^5"}}');
+
+  expect(profileProject(dir)).toEqual({
+    packageManager: null,
+    dependencies: { express: null },
+    signals: [],
+  });
+  rmSync(dir, { recursive: true });
+});
