@@ -12,6 +12,7 @@ export const intents = {
     payment* pago* expire* caduc* reject* 400 401 403 404 422 500 502 business+rule*
     regla*+de+negocio stripe cancel* worker* scheduled programad* orm validat* valida`,
   frontend: `
+    i18n l10n locali* internationali* internacionali* translat* traduc* traduz* idioma* multilingu*
     component* componente* button* boton* form forms formulario* modal* dialog* menu* page pages pagina
     paginas pantalla* screen* ui interfaz css style* estilo* layout* responsive mobile movil* dark+mode
     modo+oscuro animation* animacion* header footer sidebar navbar dropdown* desplegable* icon icons icono*

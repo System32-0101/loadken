@@ -55,7 +55,7 @@ export function shortlist<T extends Resource>(
 
   const best = Math.max(...scored.map(({ score }) => score));
   return scored
-    .filter(({ score }) => score > 0 && score >= best * 0.3)
+    .filter(({ score }) => score > 0 && score >= best * 0.5)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map(({ resource }) => resource);
