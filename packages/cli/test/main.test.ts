@@ -32,9 +32,10 @@ beforeAll(async () => {
 
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
-function kynter(args: string[], input?: object) {
+function kynter(args: string[], input?: object, cwd = dir) {
   const home = join(dir, "home");
   const run = Bun.spawnSync(["node", join(dir, "main.js"), ...args], {
+    cwd,
     env: { ...process.env, HOME: home, USERPROFILE: home },
     stdin: Buffer.from(JSON.stringify(input ?? {})),
   });
@@ -90,4 +91,26 @@ test("skills the user always wants come with any prompt and are not suggested ag
   expect(context("Gracias")).toContain("always wants");
   expect(context("Add a form").match(/- react-forms/g)).toHaveLength(1);
   await rm(config);
+});
+
+test("connects the chosen agents and keeps their other settings", async () => {
+  const claude = join(project, ".claude/settings.local.json");
+  const codex = join(project, ".codex/hooks.json");
+  const own = { hooks: [{ type: "command", command: "echo mine" }] };
+  await Bun.write(claude, JSON.stringify({ model: "opus", hooks: { UserPromptSubmit: [own] } }));
+  const groups = async (path: string) => (await Bun.file(path).json()).hooks.UserPromptSubmit;
+
+  expect(kynter(["--agents", "claude-code,codex"], undefined, project).code).toBe(0);
+  expect(kynter(["--agents", "claude-code"], undefined, project).code).toBe(0);
+
+  expect((await Bun.file(claude).json()).model).toBe("opus");
+  expect(await groups(claude)).toEqual([own, { hooks: [expect.objectContaining({ timeout: 5 })] }]);
+  expect(await groups(codex)).toEqual([]);
+
+  const [, { hooks }] = await groups(claude);
+  const run = Bun.spawnSync(["bash", "-c", hooks[0].command], {
+    env: { ...process.env, HOME: join(dir, "home"), USERPROFILE: join(dir, "home") },
+    stdin: Buffer.from(JSON.stringify({ prompt: "Add a form", cwd: project })),
+  });
+  expect(run.stdout.toString()).toContain("react-forms");
 });

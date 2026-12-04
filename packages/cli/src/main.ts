@@ -3,34 +3,40 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import pkg from "../package.json" with { type: "json" };
 import { hook } from "./hook.ts";
+import { init } from "./init.ts";
 
 const HELP = `Usage: kynter [command] [options]
+
+Without a command, connects Kynter to the coding agents of this project.
 
 Commands:
   hook           Recommend skills for a prompt. Agents run it: it reads JSON from stdin
 
 Options:
+  --agents       Agents to connect without asking: claude-code,codex
   -v, --version  Print the version
   -h, --help     Show this help`;
 
-function main() {
+async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
       version: { type: "boolean", short: "v" },
       help: { type: "boolean", short: "h" },
+      agents: { type: "string" },
     },
   });
   const [command] = positionals;
 
   if (values.version) console.log(pkg.version);
-  else if (values.help || !command) console.log(HELP);
+  else if (values.help) console.log(HELP);
+  else if (!command) await init(process.cwd(), values.agents?.split(",").filter(Boolean));
   else if (command === "hook") process.stdout.write(hook(JSON.parse(readFileSync(0, "utf8"))));
   else throw new Error(`Unknown command: ${command}`);
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   // Not 2: agents read that as an order to block the prompt.
