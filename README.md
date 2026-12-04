@@ -14,6 +14,7 @@ pnpm lint
 pnpm typecheck
 pnpm test
 pnpm build
+bun run eval   # measure how well resources are selected
 ```
 
 ## License

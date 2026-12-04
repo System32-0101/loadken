@@ -12,7 +12,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "typecheck": "tsc",
-    "test": "bun test"
+    "test": "bun test",
+    "eval": "bun eval/run.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

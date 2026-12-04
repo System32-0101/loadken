@@ -26,3 +26,4 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - run: bun run eval >> "$GITHUB_STEP_SUMMARY"
