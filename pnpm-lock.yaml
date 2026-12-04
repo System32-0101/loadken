@@ -23,7 +23,11 @@ importers:
 
   packages/cli: {}
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@kynter/taxonomy':
+        specifier: workspace:*
+        version: link:../taxonomy
 
   packages/mcp-server: {}
 

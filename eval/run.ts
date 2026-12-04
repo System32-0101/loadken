@@ -1,5 +1,6 @@
 import { cases } from "./cases.ts";
 import { evaluate } from "./evaluate.ts";
+import { intentScores } from "./intents.ts";
 import { keywordSelector } from "./selector.ts";
 
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
@@ -16,6 +17,8 @@ console.log(`## Evaluation: keyword baseline, ${cases.length} cases
 | False positives | ${percent(summary.falsePositives)} |
 | Cases with a forbidden resource | ${percent(summary.forbidden)} |
 | Injected tokens, mean (estimated) | ${summary.tokens.toFixed(0)} |
+
+Intent detection, F1: ${intentScores.known.toFixed(2)} on known prompts, ${intentScores.unseen.toFixed(2)} on unseen ones.
 
 | Case | Missing from top 3 | Unwanted |
 | --- | --- | --- |

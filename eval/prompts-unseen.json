@@ -1,0 +1,99 @@
+[
+  {
+    "prompt": "el menú se queda abierto en el móvil después de tocar un enlace",
+    "intents": ["frontend"]
+  },
+  {
+    "prompt": "hay clientes duplicados con el mismo email, límpialos y que no vuelva a pasar",
+    "intents": ["database"]
+  },
+  { "prompt": "pasa los specs y arregla los que estén en rojo", "intents": ["testing"] },
+  { "prompt": "no salimos en google ni buscando el nombre de la empresa", "intents": ["seo"] },
+  {
+    "prompt": "explica en el readme cómo levantar esto en local, que el nuevo entra el lunes",
+    "intents": ["documentation"]
+  },
+  {
+    "prompt": "la pantalla de pedidos tarda como 8 segundos en cargar",
+    "intents": ["performance"]
+  },
+  { "prompt": "deshaz lo último", "intents": [] },
+  { "prompt": "el botón de guardar no se ve en modo oscuro", "intents": ["frontend"] },
+  {
+    "prompt": "necesito guardar varias direcciones por cliente, ahora solo cabe una",
+    "intents": ["database"]
+  },
+  {
+    "prompt": "alguien está probando contraseñas a lo bestia en el login, frénalo",
+    "intents": ["security", "backend"]
+  },
+  { "prompt": "quiero que al mergear a main se suba solo a producción", "intents": ["devops"] },
+  { "prompt": "el --help no dice nada de los subcomandos nuevos", "intents": ["documentation"] },
+  { "prompt": "se come 2 gigas de ram al procesar un csv grandecito", "intents": ["performance"] },
+  {
+    "prompt": "el listado de movimientos hace una consulta por fila, júntalas",
+    "intents": ["database", "performance"]
+  },
+  {
+    "prompt": "haz que la tabla se pueda ordenar pinchando en las cabeceras",
+    "intents": ["frontend"]
+  },
+  { "prompt": "qué opinas?", "intents": [] },
+  { "prompt": "he subido sin querer el .env al repo, q hago", "intents": ["security"] },
+  {
+    "prompt": "el formulario de contacto deja enviar con el email vacío y encima el servidor se lo traga",
+    "intents": ["frontend", "backend"]
+  },
+  {
+    "prompt": "un test falla solo en la ci, en mi maquina va perfecto",
+    "intents": ["testing", "devops"]
+  },
+  { "prompt": "perfecto gracias, lo dejamos aquí por hoy", "intents": [] },
+  { "prompt": "modal jumps when the keyboard opens on iphone", "intents": ["frontend"] },
+  {
+    "prompt": "there are like four copies of this date formatting thing, keep one",
+    "intents": ["refactoring"]
+  },
+  { "prompt": "can you get coverage on the parser above 80", "intents": ["testing"] },
+  { "prompt": "generate a sitemap, and keep the admin pages out of it", "intents": ["seo"] },
+  {
+    "prompt": "nobody understands what the retry options do, write that down somewhere sensible",
+    "intents": ["documentation"]
+  },
+  {
+    "prompt": "rewrite the hero so it talks about the customer instead of us",
+    "intents": ["marketing"]
+  },
+  {
+    "prompt": "where should the shared types live if both the web app and the worker need them?",
+    "intents": ["architecture"]
+  },
+  {
+    "prompt": "our recipe pages don't get the star ratings in search results like competitors do",
+    "intents": ["seo"]
+  },
+  {
+    "prompt": "Which customers haven't ordered anything since june? need the query",
+    "intents": ["database"]
+  },
+  { "prompt": "the checkout e2e is flaky, passes on like every third run", "intents": ["testing"] },
+  { "prompt": "google is indexing our staging site, make it stop", "intents": ["seo"] },
+  {
+    "prompt": "add docstrings to the public functions in client.py, skip the private ones",
+    "intents": ["documentation"]
+  },
+  { "prompt": "main bundle is 3mb, whats in there", "intents": ["performance", "frontend"] },
+  { "prompt": "try again", "intents": [] },
+  {
+    "prompt": "read the config from the home dir if there isn't one in the current folder",
+    "intents": ["backend"]
+  },
+  {
+    "prompt": "flatten these nested ifs pls, behaviour has to stay identical",
+    "intents": ["refactoring"]
+  },
+  { "prompt": "are any of our dependencies affected by known CVEs?", "intents": ["security"] },
+  { "prompt": "cut a 2.3.0, tag it and publish to npm", "intents": ["devops"] },
+  { "prompt": "is it done?", "intents": [] },
+  { "prompt": "one repo or split it in three? we're 4 devs", "intents": ["architecture"] }
+]

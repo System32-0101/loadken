@@ -1,0 +1,114 @@
+[
+  {
+    "prompt": "cuando alguien cancela la suscripción le seguimos cobrando el mes siguiente, míralo",
+    "intents": ["backend"]
+  },
+  {
+    "prompt": "este archivo tiene 1400 líneas, pártelo en trozos sin romper nada",
+    "intents": ["refactoring"]
+  },
+  { "prompt": "vale, sigue", "intents": [] },
+  {
+    "prompt": "si cambio el id en la url veo las facturas de otro usuario",
+    "intents": ["security", "backend"]
+  },
+  { "prompt": "el pipeline lleva desde ayer fallando en el paso de build", "intents": ["devops"] },
+  { "prompt": "el titular de la home no engancha, dame 5 alternativas", "intents": ["marketing"] },
+  {
+    "prompt": "¿tú separarías pagos en su propio servicio o lo dejamos dentro?",
+    "intents": ["architecture"]
+  },
+  { "prompt": "añade un flag --dry-run q solo liste lo que borraría", "intents": ["backend"] },
+  { "prompt": "pasa todo lo de utils a typescript", "intents": ["refactoring"] },
+  {
+    "prompt": "no hay nada que compruebe el cálculo del iva, cúbrelo con casos raros tipo importes negativos",
+    "intents": ["testing"]
+  },
+  {
+    "prompt": "las fichas de producto salen todas con el mismo título y descripción en los resultados de búsqueda de google",
+    "intents": ["seo"]
+  },
+  { "prompt": "no, eso no era lo que te pedí", "intents": [] },
+  {
+    "prompt": "mucha gente llega a precios y se va sin registrarse, qué cambiarías del texto",
+    "intents": ["marketing"]
+  },
+  {
+    "prompt": "los controladores llaman al orm por todas partes, cómo lo organizarías tú?",
+    "intents": ["architecture"]
+  },
+  {
+    "prompt": "esto de tener una carpeta modules y otra features a la vez no tiene sentido, define una estructura",
+    "intents": ["architecture"]
+  },
+  {
+    "prompt": "renombra getData a algo que se entienda y actualiza todas las llamadas",
+    "intents": ["refactoring"]
+  },
+  { "prompt": "la imagen de docker pesa 1.8gb, adelgázala", "intents": ["devops", "performance"] },
+  {
+    "prompt": "el equipo de la app no sabe qué campos devuelve reservas, déjaselo por escrito con ejemplos",
+    "intents": ["documentation"]
+  },
+  {
+    "prompt": "escribe el mail de lanzamiento para los de la lista de espera, tono cercano",
+    "intents": ["marketing"]
+  },
+  {
+    "prompt": "he cambiado las urls del blog y hemos perdido casi todas las visitas que venían de buscadores",
+    "intents": ["seo"]
+  },
+  {
+    "prompt": "webhook fires twice sometimes and we end up with two orders",
+    "intents": ["backend"]
+  },
+  { "prompt": "yep go ahead", "intents": [] },
+  { "prompt": "add a soft delete column to invoices and backfill it", "intents": ["database"] },
+  {
+    "prompt": "viewers shouldn't be able to remove other members but right now they can",
+    "intents": ["security", "backend"]
+  },
+  { "prompt": "roll back to yesterday's release", "intents": ["devops"] },
+  { "prompt": "hm no, put it back how it was", "intents": [] },
+  { "prompt": "startup takes 4s just to print the version, why", "intents": ["performance"] },
+  { "prompt": "reject coupons that have already expired, return a 422", "intents": ["backend"] },
+  {
+    "prompt": "we're on vue 2 still. start moving the settings page over to 3",
+    "intents": ["refactoring", "frontend"]
+  },
+  { "prompt": "why did you do that?", "intents": [] },
+  {
+    "prompt": "comments render raw html from users, pretty sure that's bad",
+    "intents": ["security", "frontend"]
+  },
+  { "prompt": "k8s keeps killing the worker pod every few hours", "intents": ["devops"] },
+  { "prompt": "draft three subject lines for the black friday email", "intents": ["marketing"] },
+  {
+    "prompt": "I want to be able to swap stripe for something else later without touching half the codebase",
+    "intents": ["architecture"]
+  },
+  {
+    "prompt": "search over messages crawls once a workspace has >100k rows",
+    "intents": ["performance", "database"]
+  },
+  {
+    "prompt": "make the sidebar collapsible and remember the state on reload",
+    "intents": ["frontend"]
+  },
+  {
+    "prompt": "the last migration locked the users table for 10 min in prod, redo it so it doesnt",
+    "intents": ["database"]
+  },
+  {
+    "prompt": "password reset links still work after being used once",
+    "intents": ["security", "backend"]
+  },
+  {
+    "prompt": "signup page converts at 1%. fewer fields maybe? stronger button text?",
+    "intents": ["marketing", "frontend"]
+  },
+  {
+    "prompt": "mock the payment gateway so the suite doesn't hit the real thing",
+    "intents": ["testing"]
+  }
+]

@@ -1,18 +1,5 @@
+import type { Intent } from "../packages/taxonomy/src/index.ts";
 import type { ResourceId } from "./catalog.ts";
-
-export type Intent =
-  | "backend"
-  | "frontend"
-  | "refactoring"
-  | "database"
-  | "testing"
-  | "security"
-  | "seo"
-  | "devops"
-  | "documentation"
-  | "marketing"
-  | "performance"
-  | "architecture";
 
 export interface Case {
   id: string;
