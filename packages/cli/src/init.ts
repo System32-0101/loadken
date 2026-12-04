@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { intro, isCancel, log, multiselect, outro } from "@clack/prompts";
 import { profileProject, projectTechnologies } from "@kynter/core";
 import { localSkills } from "@kynter/providers";
+import { choose, dim, printMarked } from "./ui.ts";
 
 interface Agent {
   id: string;
@@ -70,20 +70,20 @@ function connect(cwd: string, agent: Agent, enabled: boolean) {
 }
 
 async function askAgents(cwd: string): Promise<string[] | null> {
+  if (!process.stdin.isTTY)
+    throw new Error("Choose the agents with --agents: there is no terminal to ask in");
   const isPresent = ({ folder }: Agent) =>
     [cwd, homedir()].some((base) => existsSync(join(base, folder)));
 
-  const answer = await multiselect({
-    message: "Which coding agents will work in this project?",
-    options: AGENTS.map((agent) => ({
+  return choose(
+    "Which coding agents will work in this project?",
+    AGENTS.map((agent) => ({
       value: agent.id,
       label: agent.name,
-      ...(isPresent(agent) && { hint: "detected" }),
+      hint: isPresent(agent) ? "detected" : "",
     })),
-    initialValues: AGENTS.filter(isPresent).map(({ id }) => id),
-    required: false,
-  });
-  return isCancel(answer) ? null : answer;
+    AGENTS.filter(isPresent).map(({ id }) => id),
+  );
 }
 
 /** Connects Kynter to the agents of the project at `cwd`. Asks which ones unless they are given. */
@@ -95,23 +95,25 @@ export async function init(cwd: string, given?: string[]) {
     );
   }
 
-  intro("Kynter");
+  console.log();
+  await printMarked("Kynter", dim("The right skill for every prompt"));
   const technologies = [...projectTechnologies(profileProject(cwd))];
-  log.info(`Project: ${technologies.join(", ") || "no known technologies yet"}`);
-  log.info(`Skills installed: ${localSkills(cwd).length}`);
+  console.log(`\n  ${dim("Project")}  ${technologies.join(", ") || "no known technologies yet"}`);
+  console.log(`  ${dim("Skills")}   ${localSkills(cwd).length} installed`);
 
   const chosen = given ?? (await askAgents(cwd));
-  if (!chosen) return outro("Nothing changed.");
+  if (!chosen) return console.log("\n  Nothing changed.\n");
 
+  console.log();
   for (const agent of AGENTS) {
     const enabled = chosen.includes(agent.id);
     connect(cwd, agent, enabled);
-    if (enabled) log.success(`${agent.name} connected (${agent.hooks})`);
-    if (enabled && agent.note) log.warn(agent.note);
+    if (enabled) await printMarked(agent.name, `connected  ${dim(agent.hooks)}`);
+    if (enabled && agent.note) console.log(`  ${agent.note}`);
   }
-  outro(
+  console.log(
     chosen.length
-      ? "Open a new session and write any prompt. These files point to Kynter on this computer: keep them out of git."
-      : "Kynter is off in this project.",
+      ? `\n  Open a new session and write any prompt.\n  ${dim("These files point to Kynter on this computer: keep them out of git.")}\n`
+      : "  Kynter is off in this project.\n",
   );
 }

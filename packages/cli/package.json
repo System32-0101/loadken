@@ -20,6 +20,6 @@
   "devDependencies": {
     "@kynter/core": "workspace:*",
     "@kynter/providers": "workspace:*",
-    "@clack/prompts": "^1.9.0"
+    "@clack/core": "^1.6.0"
   }
 }
