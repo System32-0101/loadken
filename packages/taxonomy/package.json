@@ -1,0 +1,9 @@
+{
+  "name": "@kynter/taxonomy",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Spanish and English intents, technologies and synonyms",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "exports": "./src/index.ts"
+}
