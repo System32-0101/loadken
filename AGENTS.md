@@ -11,17 +11,17 @@ User documentation, the changelog and the roadmap are published in GitBook, not 
 
 When a change affects what users see (commands, settings, the text the hook adds, supported technologies, agents, error messages), update the matching GitBook pages in the same task:
 
-| What changed | Page to update (English, and its Spanish twin) |
-| --- | --- |
-| A release | **Changelog** / **Novedades**: add an `{% update date="YYYY-MM-DD" %}` entry at the top |
-| Plans | **Changelog › Roadmap** / **Novedades › Hoja de ruta** |
-| Install or setup | **Getting started › Install** |
-| Project reading, ranking, skills.sh search | **How it works** pages |
-| CLI commands, options, exit codes, errors | **Reference › CLI** |
-| `kynter.json` fields or sources | **Reference › Configuration** |
-| Text in `packages/cli/src/hook.ts` | **Reference › What your agent receives** (copy it exactly) |
-| `packages/taxonomy/src/technologies.ts` | **Reference › Supported technologies** |
-| Agent support | **Guides** and **Help Center › Common questions** |
-| A new known problem | **Help Center › Troubleshooting** |
+| What changed                               | Page to update (English, and its Spanish twin)                                          |
+| ------------------------------------------ | --------------------------------------------------------------------------------------- |
+| A release                                  | **Changelog** / **Novedades**: add an `{% update date="YYYY-MM-DD" %}` entry at the top |
+| Plans                                      | **Changelog › Roadmap** / **Novedades › Hoja de ruta**                                  |
+| Install or setup                           | **Getting started › Install**                                                           |
+| Project reading, ranking, skills.sh search | **How it works** pages                                                                  |
+| CLI commands, options, exit codes, errors  | **Reference › CLI**                                                                     |
+| `kynter.json` fields or sources            | **Reference › Configuration**                                                           |
+| Text in `packages/cli/src/hook.ts`         | **Reference › What your agent receives** (copy it exactly)                              |
+| `packages/taxonomy/src/technologies.ts`    | **Reference › Supported technologies**                                                  |
+| Agent support                              | **Guides** and **Help Center › Common questions**                                       |
+| A new known problem                        | **Help Center › Troubleshooting**                                                       |
 
 Link between pages with `/pages/<pageId>` and keep the numbers (eval metrics, timings) in line with the latest `eval` run.
