@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { profileProject, projectTechnologies } from "@kynter/core";
@@ -51,6 +58,18 @@ function readSettings(path: string): Settings {
   }
 }
 
+/**
+ * Copies Kynter to a fixed place and returns its path. npx and bunx run it from a temporary folder,
+ * and hooks have to keep working after that folder is gone.
+ */
+function install(): string {
+  const running = realpathSync(process.argv[1] ?? "");
+  const installed = join(homedir(), ".kynter", "kynter.mjs");
+  mkdirSync(dirname(installed), { recursive: true });
+  if (running !== installed) copyFileSync(running, installed);
+  return installed.replaceAll("\\", "/");
+}
+
 /** Adds or removes Kynter's hook and leaves the rest of the agent's settings as they were. */
 function connect(cwd: string, agent: Agent, enabled: boolean) {
   const path = join(cwd, agent.hooks);
@@ -59,12 +78,10 @@ function connect(cwd: string, agent: Agent, enabled: boolean) {
   const others = groups.filter((group) => !isKynter(group));
   if (!enabled && others.length === groups.length) return;
 
-  const main = realpathSync(process.argv[1] ?? "").replaceAll("\\", "/");
-  const hook = { type: "command", command: `node "${main}" hook`, timeout: 5 };
-  settings.hooks = {
-    ...settings.hooks,
-    UserPromptSubmit: enabled ? [...others, { hooks: [hook] }] : others,
-  };
+  const added = enabled
+    ? [{ hooks: [{ type: "command", command: `node "${install()}" hook`, timeout: 5 }] }]
+    : [];
+  settings.hooks = { ...settings.hooks, UserPromptSubmit: [...others, ...added] };
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
 }

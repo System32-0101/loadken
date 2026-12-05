@@ -107,6 +107,8 @@ test("connects the chosen agents and keeps their other settings", async () => {
   expect(await groups(claude)).toEqual([own, { hooks: [expect.objectContaining({ timeout: 5 })] }]);
   expect(await groups(codex)).toEqual([]);
 
+  // npx runs Kynter from a temporary folder: the hook must work without it.
+  await rm(join(dir, "main.js"));
   const [, { hooks }] = await groups(claude);
   const run = Bun.spawnSync(["bash", "-c", hooks[0].command], {
     env: { ...process.env, HOME: join(dir, "home"), USERPROFILE: join(dir, "home") },
