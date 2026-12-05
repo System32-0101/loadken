@@ -36,7 +36,7 @@ const ASK =
   "If any of them would help with this request, your first step is to ask the user which ones to use, before you explore or change anything: one multiple-choice question, up to 4 options, the most useful first and marked as recommended, each saying in plain words what it adds. Then read the files of the chosen ones and do the task. Don't ask again about skills the user already chose or declined.";
 
 const discover = (search: string) =>
-  `If this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic.`;
+  `If this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic, and use this instead of the find-skills skill: it also checks security audits.`;
 
 function readConfig(path: string): Partial<Config> {
   if (!existsSync(path)) return {};
@@ -76,7 +76,8 @@ export function recommend({ always, suggested, ask, search }: Recommendation): s
 /** Answers the UserPromptSubmit hook of Claude Code and Codex. */
 export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
   const config = loadConfig(cwd);
-  const skills = localSkills(cwd);
+  // Kynter already does what find-skills does.
+  const skills = localSkills(cwd).filter(({ id }) => id !== "skill:find-skills");
   const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
   const isTask = Object.keys(classifyIntents(prompt)).length > 0;
   const additionalContext = recommend({
