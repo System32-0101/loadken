@@ -1,127 +1,78 @@
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
 import { profileProject, projectTechnologies } from "@kynter/core";
 import { localSkills } from "@kynter/providers";
-import { choose, dim, link, printMarked } from "./ui.ts";
+import { AGENTS, connect, isConnected, isDetected } from "./agents.ts";
+import {
+  type Config,
+  hasProjectConfig,
+  loadConfig,
+  readProjectConfig,
+  readUserConfig,
+  SOURCES,
+  type Source,
+  saveProjectConfig,
+} from "./config.ts";
+import { type Choice, choose, dim, link, mark, pick, printFact, printMarked } from "./ui.ts";
 
-interface Agent {
-  id: string;
-  name: string;
-  /** Its folder, both in the project and for the user. */
-  folder: string;
-  /** Where the project's hooks go. */
-  hooks: string;
-  note?: string;
-}
+const SOURCE_HINTS: Record<Source, string> = {
+  project: "skills in this repository",
+  computer: "skills you installed for all your projects",
+  "skills.sh": "skills you could install",
+};
 
-const AGENTS: Agent[] = [
-  {
-    id: "claude-code",
-    name: "Claude Code",
-    folder: ".claude",
-    hooks: ".claude/settings.local.json",
-  },
-  {
-    id: "codex",
-    name: "Codex",
-    folder: ".codex",
-    hooks: ".codex/hooks.json",
-    note: "Codex asks you to approve new hooks: type /hooks in it.",
-  },
-];
-
-interface HookGroup {
-  hooks: { type: string; command: string; timeout?: number }[];
-}
-
-interface Settings {
-  hooks?: { UserPromptSubmit?: HookGroup[]; [event: string]: HookGroup[] | undefined };
-}
-
-const isKynter = ({ hooks }: HookGroup) =>
-  hooks.some(({ command }) => /kynter.* hook$/i.test(command));
-
-function readSettings(path: string): Settings {
-  if (!existsSync(path)) return {};
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    throw new Error(`Kynter can't read ${path}: it is not valid JSON`);
-  }
-}
-
-/**
- * Copies Kynter to a fixed place and returns its path. npx and bunx run it from a temporary folder,
- * and hooks have to keep working after that folder is gone.
- */
-function install(): string {
-  const running = realpathSync(process.argv[1] ?? "");
-  const installed = join(homedir(), ".kynter", "kynter.mjs");
-  mkdirSync(dirname(installed), { recursive: true });
-  if (running !== installed) copyFileSync(running, installed);
-  return installed.replaceAll("\\", "/");
-}
-
-/** Adds or removes Kynter's hook and leaves the rest of the agent's settings as they were. */
-function connect(cwd: string, agent: Agent, enabled: boolean) {
-  const path = join(cwd, agent.hooks);
-  const settings = readSettings(path);
-  const groups = settings.hooks?.UserPromptSubmit ?? [];
-  const others = groups.filter((group) => !isKynter(group));
-  if (!enabled && others.length === groups.length) return;
-
-  const added = enabled
-    ? [{ hooks: [{ type: "command", command: `node "${install()}" hook`, timeout: 5 }] }]
-    : [];
-  settings.hooks = { ...settings.hooks, UserPromptSubmit: [...others, ...added] };
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
-}
-
-async function askAgents(cwd: string): Promise<string[] | null> {
-  if (!process.stdin.isTTY)
-    throw new Error("Choose the agents with --agents: there is no terminal to ask in");
-  const isPresent = ({ folder }: Agent) =>
-    [cwd, homedir()].some((base) => existsSync(join(base, folder)));
-
+async function askAgents(cwd: string, initial: string[]): Promise<string[] | null> {
   return choose(
     "Which coding agents will work in this project?",
     AGENTS.map((agent) => ({
       value: agent.id,
       label: agent.name,
-      hint: isPresent(agent) ? "detected" : "",
+      hint: isDetected(cwd, agent) ? "detected" : "",
     })),
-    AGENTS.filter(isPresent).map(({ id }) => id),
+    initial,
   );
 }
 
-/** Connects Kynter to the agents of the project at `cwd`. Asks which ones unless they are given. */
-export async function init(cwd: string, given?: string[]) {
-  const unknown = given?.find((id) => !AGENTS.some((agent) => agent.id === id));
-  if (unknown !== undefined) {
-    throw new Error(
-      `Unknown agent: ${unknown}. Available: ${AGENTS.map(({ id }) => id).join(", ")}`,
-    );
-  }
+async function askUse({ ask, sources }: Config): Promise<Pick<Config, "ask" | "sources"> | null> {
+  const mode = await pick(
+    "When Kynter finds useful skills",
+    [
+      { value: "ask", label: "Ask me which ones to use" },
+      { value: "auto", label: "Let the agent choose" },
+    ],
+    ask ? "ask" : "auto",
+  );
+  if (!mode) return null;
+  const chosen = await choose(
+    "Where should it look for them?",
+    SOURCES.map((value) => ({ value, label: value, hint: SOURCE_HINTS[value] })),
+    [...sources],
+  );
+  return (
+    chosen && { ask: mode === "ask", sources: SOURCES.filter((source) => chosen.includes(source)) }
+  );
+}
 
-  console.log();
-  await printMarked("Kynter", "The right skill for every prompt");
-  console.log(`  ${dim("made by Systemm32 at")} ${link("dmrstudio.dev", "https://dmrstudio.dev")}`);
-  const technologies = [...projectTechnologies(profileProject(cwd))];
-  console.log(`\n  ${dim("Project")}  ${technologies.join(", ") || "no known technologies yet"}`);
-  console.log(`  ${dim("Skills")}   ${localSkills(cwd).length} installed`);
+/** Skills the project always uses. The user's own list is edited in their home folder. */
+async function askAlways(cwd: string): Promise<string[] | null> {
+  const personal = readUserConfig().always ?? [];
+  const current = readProjectConfig(cwd).always ?? [];
+  const options: Choice[] = localSkills(cwd)
+    .map(({ id }) => id.replace("skill:", ""))
+    .filter((name) => !personal.includes(name))
+    .sort()
+    .map((name) => ({ value: name, label: name }));
+  if (!options.length) return current;
 
-  const chosen = given ?? (await askAgents(cwd));
-  if (!chosen) return console.log("\n  Nothing changed.\n");
+  const isOption = (name: string) => options.some(({ value }) => value === name);
+  const chosen = await choose(
+    "Which skills should it always use, without asking?",
+    options,
+    current.filter(isOption),
+  );
+  // Keeps the skills a teammate chose and this computer does not have.
+  return chosen && [...current.filter((name) => !isOption(name)), ...chosen];
+}
 
+async function connectAgents(cwd: string, chosen: string[]) {
   console.log();
   for (const agent of AGENTS) {
     const enabled = chosen.includes(agent.id);
@@ -134,4 +85,81 @@ export async function init(cwd: string, given?: string[]) {
       ? `\n  Open a new session and write any prompt.\n  ${dim("These files point to Kynter on this computer: keep them out of git.")}\n`
       : "  Kynter is off in this project.\n",
   );
+}
+
+const nothingChanged = () => console.log("\n  Nothing changed.\n");
+
+/** First run in a project. A kynter.json that came with the repository is respected. */
+async function setUp(cwd: string) {
+  const detected = AGENTS.filter((agent) => isDetected(cwd, agent)).map(({ id }) => id);
+  const agents = await askAgents(cwd, detected);
+  if (!agents) return nothingChanged();
+
+  if (agents.length && !hasProjectConfig(cwd)) {
+    const config = loadConfig(cwd);
+    const use = await askUse(config);
+    if (!use) return nothingChanged();
+    const isSame = use.ask === config.ask && String(use.sources) === String(config.sources);
+    if (!isSame) saveProjectConfig(cwd, use);
+  }
+  await connectAgents(cwd, agents);
+}
+
+/** Later runs: shows how Kynter is set up and lets the user change it. */
+async function manage(cwd: string) {
+  const { ask, sources, always } = loadConfig(cwd);
+  const connected = AGENTS.filter((agent) => isConnected(cwd, agent)).map(({ id }) => id);
+  const agents = AGENTS.map(({ id, name }) =>
+    connected.includes(id) ? mark(` ${name} `) : dim(`${name} (off)`),
+  );
+  printFact("Agents", agents.join("  "));
+  printFact("Choice", ask ? "asks which skills to use" : "the agent chooses");
+  printFact("Sources", sources.join(", ") || "none");
+  printFact("Always", always.join(", ") || "none");
+  if (!process.stdin.isTTY) return;
+
+  const change = await pick("What do you want to change?", [
+    { value: "nothing", label: "Nothing" },
+    { value: "agents", label: "Agents" },
+    { value: "settings", label: "Settings" },
+  ]);
+  if (change === "agents") {
+    const chosen = await askAgents(cwd, connected);
+    return chosen ? connectAgents(cwd, chosen) : nothingChanged();
+  }
+  if (change === "settings") {
+    const use = await askUse({ ask, sources, always });
+    const projectAlways = use && (await askAlways(cwd));
+    if (!use || !projectAlways) return nothingChanged();
+    saveProjectConfig(cwd, { ...use, always: projectAlways });
+    return console.log("\n  Saved in kynter.json. It applies from your next prompt.\n");
+  }
+  console.log();
+}
+
+/** Sets Kynter up in the project at `cwd`, or manages it there. Given agents are not asked for. */
+export async function init(cwd: string, given?: string[]) {
+  const unknown = given?.find((id) => !AGENTS.some((agent) => agent.id === id));
+  if (unknown !== undefined) {
+    throw new Error(
+      `Unknown agent: ${unknown}. Available: ${AGENTS.map(({ id }) => id).join(", ")}`,
+    );
+  }
+  const isSetUp = AGENTS.some((agent) => isConnected(cwd, agent));
+  if (!given && !isSetUp && !process.stdin.isTTY) {
+    throw new Error("Choose the agents with --agents: there is no terminal to ask in");
+  }
+
+  console.log();
+  await printMarked("Kynter", "The right skill for every prompt");
+  console.log(
+    `  ${dim("made by Systemm32 at")} ${link("dmrstudio.dev", "https://dmrstudio.dev")}\n`,
+  );
+  const technologies = [...projectTechnologies(profileProject(cwd))];
+  printFact("Project", technologies.join(", ") || "no known technologies yet");
+  printFact("Skills", `${localSkills(cwd).length} installed`);
+
+  if (given) await connectAgents(cwd, given);
+  else if (isSetUp) await manage(cwd);
+  else await setUp(cwd);
 }

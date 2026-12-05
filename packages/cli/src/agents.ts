@@ -1,0 +1,91 @@
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
+export interface Agent {
+  id: string;
+  name: string;
+  /** Its folder, both in the project and for the user. */
+  folder: string;
+  /** Where the project's hooks go. */
+  hooks: string;
+  note?: string;
+}
+
+export const AGENTS: Agent[] = [
+  {
+    id: "claude-code",
+    name: "Claude Code",
+    folder: ".claude",
+    hooks: ".claude/settings.local.json",
+  },
+  {
+    id: "codex",
+    name: "Codex",
+    folder: ".codex",
+    hooks: ".codex/hooks.json",
+    note: "Codex asks you to approve new hooks: type /hooks in it.",
+  },
+];
+
+interface HookGroup {
+  hooks: { type: string; command: string; timeout?: number }[];
+}
+
+interface Settings {
+  hooks?: { UserPromptSubmit?: HookGroup[]; [event: string]: HookGroup[] | undefined };
+}
+
+const isKynter = ({ hooks }: HookGroup) =>
+  hooks.some(({ command }) => /kynter.* hook$/i.test(command));
+
+function readSettings(path: string): Settings {
+  if (!existsSync(path)) return {};
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    throw new Error(`Kynter can't read ${path}: it is not valid JSON`);
+  }
+}
+
+/**
+ * Copies Kynter to a fixed place and returns its path. npx and bunx run it from a temporary folder,
+ * and hooks have to keep working after that folder is gone.
+ */
+function install(): string {
+  const running = realpathSync(process.argv[1] ?? "");
+  const installed = join(homedir(), ".kynter", "kynter.mjs");
+  mkdirSync(dirname(installed), { recursive: true });
+  if (running !== installed) copyFileSync(running, installed);
+  return installed.replaceAll("\\", "/");
+}
+
+/** Whether the agent seems to be in use, in the project or on the computer. */
+export const isDetected = (cwd: string, { folder }: Agent) =>
+  [cwd, homedir()].some((base) => existsSync(join(base, folder)));
+
+export const isConnected = (cwd: string, { hooks }: Agent) =>
+  readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false;
+
+/** Adds or removes Kynter's hook and leaves the rest of the agent's settings as they were. */
+export function connect(cwd: string, agent: Agent, enabled: boolean) {
+  const path = join(cwd, agent.hooks);
+  const settings = readSettings(path);
+  const groups = settings.hooks?.UserPromptSubmit ?? [];
+  const others = groups.filter((group) => !isKynter(group));
+  if (!enabled && others.length === groups.length) return;
+
+  const added = enabled
+    ? [{ hooks: [{ type: "command", command: `node "${install()}" hook`, timeout: 5 }] }]
+    : [];
+  settings.hooks = { ...settings.hooks, UserPromptSubmit: [...others, ...added] };
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+}

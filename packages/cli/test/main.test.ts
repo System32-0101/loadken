@@ -127,6 +127,11 @@ test("connects the chosen agents and keeps their other settings", async () => {
   expect(await groups(claude)).toEqual([own, { hooks: [expect.objectContaining({ timeout: 5 })] }]);
   expect(await groups(codex)).toEqual([]);
 
+  // Once set up, running it again shows how.
+  const status = kynter([], undefined, project).stdout;
+  expect(status).toContain("Codex (off)");
+  expect(status).toContain("project, computer, skills.sh");
+
   // npx runs Kynter from a temporary folder: the hook must work without it.
   await rm(join(dir, "main.js"));
   const [, { hooks }] = await groups(claude);

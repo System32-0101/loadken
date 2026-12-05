@@ -8,7 +8,7 @@ import { search } from "./search.ts";
 
 const HELP = `Usage: kynter [command] [options]
 
-Without a command, connects Kynter to the coding agents of this project.
+Without a command, sets Kynter up in this project, or shows and changes its settings.
 
 Commands:
   search <topic> Find skills to install on skills.sh

@@ -1,20 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { classifyIntents, profileProject, shortlist } from "@kynter/core";
 import { type LocalSkill, localSkills } from "@kynter/providers";
+import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
-
-const SOURCES = ["project", "computer", "skills.sh"] as const;
-
-interface Config {
-  /** Ask which suggested skills to use. When false, the agent chooses. */
-  ask: boolean;
-  /** Where suggestions come from. */
-  sources: readonly (typeof SOURCES)[number][];
-  /** Skills to use in every request, without asking. */
-  always: string[];
-}
 
 interface Recommendation {
   always: LocalSkill[];
@@ -40,31 +27,6 @@ const ASK =
 const discover = (search: string) =>
   `If this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic, and use this instead of the find-skills skill: it also checks security audits.`;
 
-function readConfig(path: string): Partial<Config> {
-  if (!existsSync(path)) return {};
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    throw new Error(`Kynter: ${path} is not valid JSON`);
-  }
-}
-
-/** The project's settings win over the user's, and both lists of skills count. */
-function loadConfig(cwd: string): Config {
-  const user = readConfig(join(homedir(), ".kynter.json"));
-  const project = readConfig(join(cwd, "kynter.json"));
-  const sources = project.sources ?? user.sources ?? SOURCES;
-  const unknown = sources.find((source) => !SOURCES.includes(source));
-  if (unknown) {
-    throw new Error(`Kynter: unknown source "${unknown}". Available: ${SOURCES.join(", ")}`);
-  }
-  return {
-    ask: project.ask ?? user.ask ?? true,
-    sources,
-    always: [...(user.always ?? []), ...(project.always ?? [])],
-  };
-}
-
 const list = (skills: LocalSkill[]) =>
   skills.map(
     ({ id, description, path }) =>
@@ -83,8 +45,7 @@ export function recommend({ always, suggested, ask, search }: Recommendation): s
 /** Answers the UserPromptSubmit hook of Claude Code and Codex. */
 export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
   const config = loadConfig(cwd);
-  // Kynter already does what find-skills does.
-  const skills = localSkills(cwd).filter(({ id }) => id !== "skill:find-skills");
+  const skills = localSkills(cwd);
   const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
   const isTask = Object.keys(classifyIntents(prompt)).length > 0;
   const additionalContext = recommend({
@@ -92,7 +53,13 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
     suggested: shortlist(
       prompt,
       profileProject(cwd),
-      skills.filter((skill) => !isAlways(skill) && config.sources.includes(skill.scope)),
+      skills.filter(
+        (skill) =>
+          !isAlways(skill) &&
+          config.sources.includes(skill.scope) &&
+          // Kynter already does what it does.
+          skill.id !== "skill:find-skills",
+      ),
     ),
     ask: config.ask,
     search:

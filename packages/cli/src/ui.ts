@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { isCancel, MultiSelectPrompt } from "@clack/core";
+import { isCancel, MultiSelectPrompt, SelectPrompt } from "@clack/core";
 
 const { stdout } = process;
 const hasColor = stdout.isTTY && !process.env.NO_COLOR;
@@ -34,32 +34,71 @@ export async function printMarked(text: string, rest = "") {
   stdout.write(`  ${mark(padded)} ${rest}\n`);
 }
 
-export interface Choice {
-  value: string;
+/** Prints a fact with its name aligned in a column. */
+export const printFact = (name: string, value: string) =>
+  console.log(`  ${dim(name.padEnd(8))} ${value}`);
+
+export interface Choice<T extends string = string> {
+  value: T;
   label: string;
-  hint: string;
+  hint?: string;
 }
 
-/** Asks for any number of choices. Null when the user cancels. */
-export async function choose(question: string, options: Choice[], initialValues: string[]) {
+const MAX_ROWS = 10;
+
+/** Draws a question. Long lists scroll with the cursor. */
+function draw(
+  question: string,
+  options: Choice[],
+  cursor: number,
+  keys: string,
+  chosen?: string[],
+) {
   const width = Math.max(...options.map(({ label }) => label.length));
-  const answer = await new MultiSelectPrompt<Choice>({
+  const start = Math.max(0, Math.min(cursor - MAX_ROWS / 2, options.length - MAX_ROWS));
+  const rows = options.slice(start, start + MAX_ROWS).map(({ value, label, hint = "" }, index) => {
+    const isCurrent = start + index === cursor;
+    const isMarked = chosen ? chosen.includes(value) : isCurrent;
+    const box = chosen ? `${isMarked ? "◼" : "◻"} ` : "";
+    const text = ` ${label} `;
+    const space = " ".repeat(width - label.length);
+    return `  ${isCurrent ? "›" : " "} ${box}${isMarked ? mark(text) : text}${space} ${dim(hint)}`;
+  });
+  return [`\n  ${question}\n`, ...rows, dim(`\n  ↑↓ move   ${keys}`)].join("\n");
+}
+
+const isDone = (state: string) => state === "submit" || state === "cancel";
+
+/** Asks for any number of choices. Null when the user cancels. */
+export async function choose<T extends string>(
+  question: string,
+  options: Choice<T>[],
+  initialValues: T[],
+): Promise<T[] | null> {
+  const answer = await new MultiSelectPrompt<Choice<T>>({
     options,
     initialValues,
     required: false,
     render() {
-      if (this.state === "submit" || this.state === "cancel") return "";
-      const rows = options.map(({ value, label, hint }, index) => {
-        const text = ` ${label} `;
-        const name = this.value?.includes(value) ? mark(text) : text;
-        const box = this.value?.includes(value) ? "◼" : "◻";
-        const pointer = index === this.cursor ? "›" : " ";
-        return `  ${pointer} ${box} ${name}${" ".repeat(width - label.length)} ${dim(hint)}`;
-      });
-      return [`\n  ${question}\n`, ...rows, dim("\n  ↑↓ move   space select   enter confirm")].join(
-        "\n",
-      );
+      const keys = "space select   enter confirm";
+      return isDone(this.state) ? "" : draw(question, options, this.cursor, keys, this.value ?? []);
     },
   }).prompt();
   return isCancel(answer) ? null : (answer ?? []);
+}
+
+/** Asks for one choice. Null when the user cancels. */
+export async function pick<T extends string>(
+  question: string,
+  options: Choice<T>[],
+  initialValue?: T,
+): Promise<T | null> {
+  const answer = await new SelectPrompt<Choice<T>>({
+    options,
+    ...(initialValue !== undefined && { initialValue }),
+    render() {
+      return isDone(this.state) ? "" : draw(question, options, this.cursor, "enter confirm");
+    },
+  }).prompt();
+  return isCancel(answer) ? null : (answer ?? null);
 }

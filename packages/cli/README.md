@@ -21,7 +21,7 @@ Choose the agents you use, open a new session and write any prompt.
 | Claude Code | Works                                         |
 | Codex       | Set up from its documentation, not tested yet |
 
-To update, run the command again. To turn Kynter off in a project, run it and untick your agents.
+Run the same command again to see how Kynter is set up in the project, change its agents and settings, or turn it off. To update Kynter, run it and confirm your agents again.
 
 ## How it works
 
@@ -32,7 +32,7 @@ To update, run the command again. To turn Kynter off in a project, run it and un
 
 ## Settings
 
-All optional. `kynter.json` in a project, or `.kynter.json` in your home folder for all of them:
+All optional. Change them with `npx kynter@alpha`, or edit `kynter.json` in the project. For all your projects, use `.kynter.json` in your home folder:
 
 ```json
 {
