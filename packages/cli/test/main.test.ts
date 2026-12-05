@@ -84,6 +84,26 @@ test("asks by default, and kynter.json lets the agent choose", async () => {
   await rm(config);
 });
 
+test("sources limits where suggestions come from", async () => {
+  const config = join(project, "kynter.json");
+  expect(context("Add a form")).toContain("search");
+
+  // react-forms is installed on the computer, not in the project.
+  await Bun.write(config, '{ "sources": ["project"] }');
+  expect(hook("Add a form")).toMatchObject({ code: 0, stdout: "" });
+
+  await Bun.write(config, '{ "sources": ["computer"] }');
+  expect(context("Add a form")).toContain("react-forms");
+  expect(context("Add a form")).not.toContain("search");
+
+  await Bun.write(config, '{ "sources": ["skill.sh"] }');
+  expect(hook("Add a form")).toMatchObject({
+    code: 1,
+    stderr: expect.stringContaining("skill.sh"),
+  });
+  await rm(config);
+});
+
 test("skills the user always wants come with any prompt and are not suggested again", async () => {
   const config = join(dir, "home/.kynter.json");
   await Bun.write(config, '{ "always": ["react-forms"] }');

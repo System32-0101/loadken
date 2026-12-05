@@ -5,11 +5,13 @@ import { classifyIntents, profileProject, shortlist } from "@kynter/core";
 import { type LocalSkill, localSkills } from "@kynter/providers";
 import { shorten } from "./text.ts";
 
+const SOURCES = ["project", "computer", "skills.sh"] as const;
+
 interface Config {
   /** Ask which suggested skills to use. When false, the agent chooses. */
   ask: boolean;
-  /** Look for skills to install when the installed ones do not fit. */
-  discover: boolean;
+  /** Where suggestions come from. */
+  sources: readonly (typeof SOURCES)[number][];
   /** Skills to use in every request, without asking. */
   always: string[];
 }
@@ -51,9 +53,14 @@ function readConfig(path: string): Partial<Config> {
 function loadConfig(cwd: string): Config {
   const user = readConfig(join(homedir(), ".kynter.json"));
   const project = readConfig(join(cwd, "kynter.json"));
+  const sources = project.sources ?? user.sources ?? SOURCES;
+  const unknown = sources.find((source) => !SOURCES.includes(source));
+  if (unknown) {
+    throw new Error(`Kynter: unknown source "${unknown}". Available: ${SOURCES.join(", ")}`);
+  }
   return {
     ask: project.ask ?? user.ask ?? true,
-    discover: project.discover ?? user.discover ?? true,
+    sources,
     always: [...(user.always ?? []), ...(project.always ?? [])],
   };
 }
@@ -85,11 +92,11 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
     suggested: shortlist(
       prompt,
       profileProject(cwd),
-      skills.filter((skill) => !isAlways(skill)),
+      skills.filter((skill) => !isAlways(skill) && config.sources.includes(skill.scope)),
     ),
     ask: config.ask,
     search:
-      config.discover && isTask
+      config.sources.includes("skills.sh") && isTask
         ? `node "${process.argv[1]?.replaceAll("\\", "/")}" search`
         : undefined,
   });

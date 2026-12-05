@@ -42,7 +42,7 @@ export const kynterSelector: Selector = ({ prompt, projectDir, catalog }) => {
     ids: selected.map(({ id }) => id),
     text: recommend({
       always: [],
-      suggested: selected.map((resource) => ({ ...resource, path: resource.id })),
+      suggested: selected.map((resource) => ({ ...resource, path: resource.id, scope: "project" })),
       ask: true,
     }),
   };

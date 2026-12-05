@@ -2,7 +2,7 @@
 
 Kynter finds the skills and documentation a coding agent needs for the task at hand, and loads only those.
 
-Early development: nothing to install yet.
+Early development: the first alpha is on its way.
 
 ## Development
 

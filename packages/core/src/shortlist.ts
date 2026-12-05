@@ -47,7 +47,8 @@ export function shortlist<T extends Resource>(
     // The name says what a resource is for better than a long description does.
     // The word "documentation" in the description of some docs says nothing about the task.
     const intent = sameIntent(name) + (kind === "docs" ? 0 : sameIntent(resource.description));
-    const sameWords = words(text).intersection(promptWords).size / (promptWords.size || 1);
+    // One shared word says little in a short prompt: "dark mode" is not about every other mode.
+    const sameWords = words(text).intersection(promptWords).size / Math.max(promptWords.size, 4);
     // Made for this stack: worth offering for any task, even when its intent was missed.
     const stack = inStack && intents.length ? 0.2 : 0;
     return { resource, score: intent + sameWords + stack };

@@ -1,12 +1,20 @@
 {
   "name": "kynter",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Finds the skills and docs a coding agent needs for the task at hand",
+  "version": "0.1.0-alpha.0",
+  "description": "The right skill for every prompt, for Claude Code and other coding agents",
+  "keywords": [
+    "skills",
+    "agent-skills",
+    "coding-agents",
+    "claude-code",
+    "codex"
+  ],
+  "homepage": "https://dmrstudio.dev",
+  "author": "Systemm32 (https://dmrstudio.dev)",
   "license": "FSL-1.1-MIT",
   "type": "module",
   "bin": {
-    "kynter": "./dist/main.js"
+    "kynter": "dist/main.js"
   },
   "files": [
     "dist"
@@ -15,7 +23,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "bun build src/main.ts --target=node --outdir=dist"
+    "build": "bun build.ts"
   },
   "devDependencies": {
     "@kynter/core": "workspace:*",

@@ -23,3 +23,9 @@ coverage/
 CLAUDE.local.md
 .DS_Store
 Thumbs.db
+
+# Copied from the root when the package is built
+packages/cli/LICENSE
+
+# Packed releases
+*.tgz
