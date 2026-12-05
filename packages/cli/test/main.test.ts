@@ -65,6 +65,12 @@ test("recommends installed skills that fit the project", () => {
   expect(text).not.toContain("vue-forms");
 });
 
+test("shows the user which skills it brought, and asks the agent to sign its question", () => {
+  const output = JSON.parse(hook("Haz el formulario de contacto").stdout);
+  expect(output.systemMessage).toBe("Kynter · react-forms · kynter.dmrstudio.dev");
+  expect(output.hookSpecificOutput.additionalContext).toContain('header "Kynter"');
+});
+
 test("says nothing when no skill fits", () => {
   expect(hook("Gracias")).toMatchObject({ code: 0, stdout: "" });
 });
