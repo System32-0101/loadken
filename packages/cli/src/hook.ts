@@ -1,12 +1,15 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { profileProject, shortlist } from "@kynter/core";
+import { classifyIntents, profileProject, shortlist } from "@kynter/core";
 import { type LocalSkill, localSkills } from "@kynter/providers";
+import { shorten } from "./text.ts";
 
 interface Config {
   /** Ask which suggested skills to use. When false, the agent chooses. */
   ask: boolean;
+  /** Look for skills to install when the installed ones do not fit. */
+  discover: boolean;
   /** Skills to use in every request, without asking. */
   always: string[];
 }
@@ -15,6 +18,8 @@ interface Recommendation {
   always: LocalSkill[];
   suggested: LocalSkill[];
   ask: boolean;
+  /** Command that finds skills to install. */
+  search?: string | undefined;
 }
 
 const ALWAYS =
@@ -22,11 +27,16 @@ const ALWAYS =
 
 const SUGGESTED = "Kynter: installed skills that fit this project and request.";
 
+const NONE = "Kynter: no installed skill fits this request.";
+
 const CHOOSE =
   "If one of them would help with this request, read its file before you start. Ignore the rest.";
 
 const ASK =
   "If any of them would help with this request, your first step is to ask the user which ones to use, before you explore or change anything: one multiple-choice question, up to 4 options, the most useful first and marked as recommended, each saying in plain words what it adds. Then read the files of the chosen ones and do the task. Don't ask again about skills the user already chose or declined.";
+
+const discover = (search: string) =>
+  `If this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic.`;
 
 function readConfig(path: string): Partial<Config> {
   if (!existsSync(path)) return {};
@@ -43,11 +53,10 @@ function loadConfig(cwd: string): Config {
   const project = readConfig(join(cwd, "kynter.json"));
   return {
     ask: project.ask ?? user.ask ?? true,
+    discover: project.discover ?? user.discover ?? true,
     always: [...(user.always ?? []), ...(project.always ?? [])],
   };
 }
-
-const shorten = (text: string) => (text.length > 160 ? `${text.slice(0, 159)}…` : text);
 
 const list = (skills: LocalSkill[]) =>
   skills.map(
@@ -56,10 +65,11 @@ const list = (skills: LocalSkill[]) =>
   );
 
 /** The text the agent receives. Empty when there is nothing to say. */
-export function recommend({ always, suggested, ask }: Recommendation): string {
+export function recommend({ always, suggested, ask, search }: Recommendation): string {
   return [
     ...(always.length ? [ALWAYS, ...list(always)] : []),
     ...(suggested.length ? [SUGGESTED, ...list(suggested), ask ? ASK : CHOOSE] : []),
+    ...(search ? [...(suggested.length ? [] : [NONE]), discover(search)] : []),
   ].join("\n");
 }
 
@@ -68,6 +78,7 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
   const config = loadConfig(cwd);
   const skills = localSkills(cwd);
   const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
+  const isTask = Object.keys(classifyIntents(prompt)).length > 0;
   const additionalContext = recommend({
     always: skills.filter(isAlways),
     suggested: shortlist(
@@ -76,6 +87,10 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
       skills.filter((skill) => !isAlways(skill)),
     ),
     ask: config.ask,
+    search:
+      config.discover && isTask
+        ? `node "${process.argv[1]?.replaceAll("\\", "/")}" search`
+        : undefined,
   });
 
   return additionalContext
