@@ -2,7 +2,7 @@
   "name": "kynter-monorepo",
   "private": true,
   "type": "module",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "FSL-1.1-MIT",
   "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=22"

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Spanish and English intents, technologies and synonyms",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "FSL-1.1-MIT",
   "type": "module",
   "exports": "./src/index.ts"
 }

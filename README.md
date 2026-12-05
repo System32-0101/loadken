@@ -19,4 +19,4 @@ bun run eval   # measure how well resources are selected
 
 ## License
 
-All rights reserved. See [LICENSE](LICENSE).
+[FSL-1.1-MIT](LICENSE): free to use, also at work, but not to sell a competing product. Each version becomes MIT two years after its release.
