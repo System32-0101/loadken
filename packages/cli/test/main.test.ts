@@ -65,6 +65,12 @@ test("recommends installed skills that fit the project", () => {
   expect(text).not.toContain("vue-forms");
 });
 
+test("first tells the agent what it read: the project, the task and where", () => {
+  expect(context("Write a test for the contact form").split("\n")[0]).toBe(
+    "Loadken: this is a react project, and the request is about testing in the frontend.",
+  );
+});
+
 test("shows the user which skills it brought, and asks the agent to sign its question", () => {
   const output = JSON.parse(hook("Haz el formulario de contacto").stdout);
   expect(output.systemMessage).toBe("Loadken · react-forms · loadken.dmrstudio.dev");

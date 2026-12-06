@@ -1,4 +1,11 @@
-import { type Intent, intents, normalize, technologies, wordPattern } from "@loadken/taxonomy";
+import {
+  AREAS,
+  type Intent,
+  intents,
+  normalize,
+  technologies,
+  wordPattern,
+} from "@loadken/taxonomy";
 
 const intentPatterns = Object.entries(intents).map(
   ([intent, words]) => [intent as Intent, wordPattern(words)] as const,
@@ -22,4 +29,17 @@ export function classifyIntents(prompt: string): Partial<Record<Intent, number>>
   }
 
   return Object.fromEntries([...clues].map(([intent, found]) => [intent, 1 - 0.5 ** found.size]));
+}
+
+/**
+ * What a prompt asks to do and where, the strongest first. In "test the header menu" the task
+ * is testing and the area is frontend.
+ */
+export function describeRequest(prompt: string): { tasks: Intent[]; areas: Intent[] } {
+  const found = Object.entries(classifyIntents(prompt)) as [Intent, number][];
+  const strongest = found.toSorted(([, a], [, b]) => b - a).map(([intent]) => intent);
+  return {
+    tasks: strongest.filter((intent) => !AREAS.includes(intent)),
+    areas: strongest.filter((intent) => AREAS.includes(intent)),
+  };
 }

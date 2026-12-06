@@ -1,9 +1,11 @@
-import { classifyIntents, profileProject, shortlist } from "@loadken/core";
+import { describeRequest, profileProject, projectTechnologies, shortlist } from "@loadken/core";
 import { type LocalSkill, localSkills } from "@loadken/providers";
 import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
 
 interface Recommendation {
+  /** What Loadken read: the project's technologies, and what the request asks to do and where. */
+  read?: { technologies: string[]; tasks: string[]; areas: string[] };
   always: LocalSkill[];
   suggested: LocalSkill[];
   ask: boolean;
@@ -32,6 +34,20 @@ const discover = (search: string) =>
 /** How the agent labels its question, so the user knows Loadken asked it. */
 const LABEL = `Give any question about skills the header "Loadken" and end it with "(suggested by Loadken · ${SITE})".`;
 
+const and = (items: string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : (items[0] ?? "");
+
+/** One line that frames the rest: the project, and what the request is about. */
+export function framing({ technologies, tasks, areas }: NonNullable<Recommendation["read"]>) {
+  const project = technologies.length ? `this is a ${technologies.join(", ")} project` : "";
+  const about = tasks.length
+    ? and(tasks) + (areas.length ? ` in the ${and(areas)}` : "")
+    : and(areas);
+  const request = about ? `the request is about ${about}` : "";
+  const said = [project, request].filter(Boolean).join(", and ");
+  return said ? `Loadken: ${said}.` : "";
+}
+
 const names = (skills: LocalSkill[]) => skills.map(({ id }) => id.replace("skill:", ""));
 
 /** The line the user sees in their agent when Loadken brings skills. Empty when it brings none. */
@@ -50,9 +66,12 @@ const list = (skills: LocalSkill[]) =>
   );
 
 /** The text the agent receives. Empty when there is nothing to say. */
-export function recommend({ always, suggested, ask, search }: Recommendation): string {
+export function recommend({ read, always, suggested, ask, search }: Recommendation): string {
   const asks = (suggested.length > 0 && ask) || Boolean(search);
+  const says = always.length > 0 || suggested.length > 0 || Boolean(search);
+  const frame = read && says ? framing(read) : "";
   return [
+    ...(frame ? [frame] : []),
     ...(always.length ? [ALWAYS, ...list(always)] : []),
     ...(suggested.length ? [SUGGESTED, ...list(suggested), ask ? ASK : CHOOSE] : []),
     ...(search ? [...(suggested.length ? [] : [NONE]), discover(search)] : []),
@@ -65,11 +84,13 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
   const config = loadConfig(cwd);
   const skills = localSkills(cwd);
   const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
-  const isTask = Object.keys(classifyIntents(prompt)).length > 0;
+  const profile = profileProject(cwd);
+  const { tasks, areas } = describeRequest(prompt);
+  const isTask = tasks.length + areas.length > 0;
   const always = skills.filter(isAlways);
   const suggested = shortlist(
     prompt,
-    profileProject(cwd),
+    profile,
     skills.filter(
       (skill) =>
         !isAlways(skill) &&
@@ -79,6 +100,7 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
     ),
   );
   const additionalContext = recommend({
+    read: { technologies: [...projectTechnologies(profile)], tasks, areas },
     always,
     suggested,
     ask: config.ask,

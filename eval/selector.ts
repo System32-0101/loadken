@@ -1,5 +1,10 @@
 import { recommend } from "../packages/cli/src/hook.ts";
-import { profileProject, shortlist } from "../packages/core/src/index.ts";
+import {
+  describeRequest,
+  profileProject,
+  projectTechnologies,
+  shortlist,
+} from "../packages/core/src/index.ts";
 import type { Resource } from "./catalog.ts";
 
 export interface Selection {
@@ -37,10 +42,12 @@ export const keywordSelector: Selector = ({ prompt, catalog }) => {
 };
 
 export const loadkenSelector: Selector = ({ prompt, projectDir, catalog }) => {
-  const selected = shortlist(prompt, profileProject(projectDir), catalog);
+  const profile = profileProject(projectDir);
+  const selected = shortlist(prompt, profile, catalog);
   return {
     ids: selected.map(({ id }) => id),
     text: recommend({
+      read: { technologies: [...projectTechnologies(profile)], ...describeRequest(prompt) },
       always: [],
       suggested: selected.map((resource) => ({ ...resource, path: resource.id, scope: "project" })),
       ask: true,
