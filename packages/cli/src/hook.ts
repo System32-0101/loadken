@@ -21,7 +21,7 @@ const NONE = "Loadken: no installed skill fits this request.";
 const CHOOSE =
   "If one of them would help with this request, read its file before you start. Ignore the rest.";
 
-const SITE = "kynter.dmrstudio.dev";
+const SITE = "loadken.dmrstudio.dev";
 
 const ASK =
   "If any of them would help with this request, your first step is to ask the user which ones to use, before you explore or change anything: one multiple-choice question, up to 4 options, the most useful first and marked as recommended, each saying in plain words what it adds. Then read the files of the chosen ones and do the task. Don't ask again about skills the user already chose or declined.";

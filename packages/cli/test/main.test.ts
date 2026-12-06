@@ -67,7 +67,7 @@ test("recommends installed skills that fit the project", () => {
 
 test("shows the user which skills it brought, and asks the agent to sign its question", () => {
   const output = JSON.parse(hook("Haz el formulario de contacto").stdout);
-  expect(output.systemMessage).toBe("Loadken · react-forms · kynter.dmrstudio.dev");
+  expect(output.systemMessage).toBe("Loadken · react-forms · loadken.dmrstudio.dev");
   expect(output.hookSpecificOutput.additionalContext).toContain('header "Loadken"');
 });
 
