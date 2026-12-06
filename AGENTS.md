@@ -7,7 +7,7 @@ User documentation, the changelog and the roadmap are published in GitBook, not 
 - Organization **DMRstudio**, site **loadken**, published at https://dmrstudio.gitbook.io/loadken/
 - Two spaces, one per language: **English** (the default) and **Español** (at `/es`). Every change goes to both, in the same task: the Spanish pages mirror the English ones page by page.
 - Edit them with the GitBook MCP server, always through a change request: `create_change_request`, `update_change_request_content`, then `submit_or_merge_change_request`.
-- Write in the same plain style as the pages already there. In Spanish, follow the words of the website (`kynter-web/src/messages/es.ts`): "skill", "prompt", "alfa", "tu ordenador". Text that Loadken prints or sends to the agent stays in English in both languages.
+- Write in the same plain style as the pages already there. In Spanish, follow the words of the website (`loadken-web/src/messages/es.ts`): "skill", "prompt", "alfa", "tu ordenador". Text that Loadken prints or sends to the agent stays in English in both languages.
 
 When a change affects what users see (commands, settings, the text the hook adds, supported technologies, agents, error messages), update the matching GitBook pages in the same task:
 
