@@ -46,7 +46,7 @@ test("covers a whole monorepo from its root, and one package from its folder", (
 });
 
 test("leaves versions unknown without a lockfile", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "kynter-profile-"));
+  const dir = mkdtempSync(join(tmpdir(), "loadken-profile-"));
   await Bun.write(join(dir, "package.json"), '{"dependencies":{"express":"^5"}}');
 
   expect(profileProject(dir)).toEqual({

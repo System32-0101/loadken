@@ -43,25 +43,25 @@ interface Settings {
   hooks?: { UserPromptSubmit?: HookGroup[]; [event: string]: HookGroup[] | undefined };
 }
 
-const isKynter = ({ hooks }: HookGroup) =>
-  hooks.some(({ command }) => /kynter.* hook$/i.test(command));
+const isLoadken = ({ hooks }: HookGroup) =>
+  hooks.some(({ command }) => /loadken.* hook$/i.test(command));
 
 function readSettings(path: string): Settings {
   if (!existsSync(path)) return {};
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    throw new Error(`Kynter can't read ${path}: it is not valid JSON`);
+    throw new Error(`Loadken can't read ${path}: it is not valid JSON`);
   }
 }
 
 /**
- * Copies Kynter to a fixed place and returns its path. npx and bunx run it from a temporary folder,
+ * Copies Loadken to a fixed place and returns its path. npx and bunx run it from a temporary folder,
  * and hooks have to keep working after that folder is gone.
  */
 function install(): string {
   const running = realpathSync(process.argv[1] ?? "");
-  const installed = join(homedir(), ".kynter", "kynter.mjs");
+  const installed = join(homedir(), ".loadken", "loadken.mjs");
   mkdirSync(dirname(installed), { recursive: true });
   if (running !== installed) copyFileSync(running, installed);
   return installed.replaceAll("\\", "/");
@@ -72,14 +72,14 @@ export const isDetected = (cwd: string, { folder }: Agent) =>
   [cwd, homedir()].some((base) => existsSync(join(base, folder)));
 
 export const isConnected = (cwd: string, { hooks }: Agent) =>
-  readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false;
+  readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isLoadken) ?? false;
 
-/** Adds or removes Kynter's hook and leaves the rest of the agent's settings as they were. */
+/** Adds or removes Loadken's hook and leaves the rest of the agent's settings as they were. */
 export function connect(cwd: string, agent: Agent, enabled: boolean) {
   const path = join(cwd, agent.hooks);
   const settings = readSettings(path);
   const groups = settings.hooks?.UserPromptSubmit ?? [];
-  const others = groups.filter((group) => !isKynter(group));
+  const others = groups.filter((group) => !isLoadken(group));
   if (!enabled && others.length === groups.length) return;
 
   const added = enabled

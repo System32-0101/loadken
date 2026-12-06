@@ -1,5 +1,5 @@
 {
-  "name": "@kynter/mcp-server",
+  "name": "@loadken/mcp-server",
   "version": "0.0.0",
   "private": true,
   "description": "MCP server over stdio",

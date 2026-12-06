@@ -1,5 +1,5 @@
-import { profileProject, projectTechnologies } from "@kynter/core";
-import { localSkills } from "@kynter/providers";
+import { profileProject, projectTechnologies } from "@loadken/core";
+import { localSkills } from "@loadken/providers";
 import { AGENTS, connect, isConnected, isDetected } from "./agents.ts";
 import {
   type Config,
@@ -33,7 +33,7 @@ async function askAgents(cwd: string, initial: string[]): Promise<string[] | nul
 
 async function askUse({ ask, sources }: Config): Promise<Pick<Config, "ask" | "sources"> | null> {
   const mode = await pick(
-    "When Kynter finds useful skills",
+    "When Loadken finds useful skills",
     [
       { value: "ask", label: "Ask me which ones to use" },
       { value: "auto", label: "Let the agent choose" },
@@ -82,14 +82,14 @@ async function connectAgents(cwd: string, chosen: string[]) {
   }
   console.log(
     chosen.length
-      ? `\n  Open a new session and write any prompt.\n  ${dim("These files point to Kynter on this computer: keep them out of git.")}\n`
-      : "  Kynter is off in this project.\n",
+      ? `\n  Open a new session and write any prompt.\n  ${dim("These files point to Loadken on this computer: keep them out of git.")}\n`
+      : "  Loadken is off in this project.\n",
   );
 }
 
 const nothingChanged = () => console.log("\n  Nothing changed.\n");
 
-/** First run in a project. A kynter.json that came with the repository is respected. */
+/** First run in a project. A loadken.json that came with the repository is respected. */
 async function setUp(cwd: string) {
   const detected = AGENTS.filter((agent) => isDetected(cwd, agent)).map(({ id }) => id);
   const agents = await askAgents(cwd, detected);
@@ -105,7 +105,7 @@ async function setUp(cwd: string) {
   await connectAgents(cwd, agents);
 }
 
-/** Later runs: shows how Kynter is set up and lets the user change it. */
+/** Later runs: shows how Loadken is set up and lets the user change it. */
 async function manage(cwd: string) {
   const { ask, sources, always } = loadConfig(cwd);
   const connected = AGENTS.filter((agent) => isConnected(cwd, agent)).map(({ id }) => id);
@@ -132,12 +132,12 @@ async function manage(cwd: string) {
     const projectAlways = use && (await askAlways(cwd));
     if (!use || !projectAlways) return nothingChanged();
     saveProjectConfig(cwd, { ...use, always: projectAlways });
-    return console.log("\n  Saved in kynter.json. It applies from your next prompt.\n");
+    return console.log("\n  Saved in loadken.json. It applies from your next prompt.\n");
   }
   console.log();
 }
 
-/** Sets Kynter up in the project at `cwd`, or manages it there. Given agents are not asked for. */
+/** Sets Loadken up in the project at `cwd`, or manages it there. Given agents are not asked for. */
 export async function init(cwd: string, given?: string[]) {
   const unknown = given?.find((id) => !AGENTS.some((agent) => agent.id === id));
   if (unknown !== undefined) {
@@ -151,7 +151,7 @@ export async function init(cwd: string, given?: string[]) {
   }
 
   console.log();
-  await printMarked("Kynter", "The right skill for every prompt");
+  await printMarked("Loadken", "The right skill for every prompt");
   console.log(
     `  ${dim("made by Systemm32 at")} ${link("dmrstudio.dev", "https://dmrstudio.dev")}\n`,
   );

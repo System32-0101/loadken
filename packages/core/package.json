@@ -1,5 +1,5 @@
 {
-  "name": "@kynter/core",
+  "name": "@loadken/core",
   "version": "0.0.0",
   "private": true,
   "description": "Project profiling, intent classification, ranking and session context",
@@ -7,6 +7,6 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@kynter/taxonomy": "workspace:*"
+    "@loadken/taxonomy": "workspace:*"
   }
 }

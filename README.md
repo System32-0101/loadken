@@ -1,12 +1,12 @@
-# Kynter
+# Loadken
 
-Kynter finds the skills and documentation a coding agent needs for the task at hand, and loads only those.
+Loadken finds the skills and documentation a coding agent needs for the task at hand, and loads only those.
 
 Early development: the first alpha is on its way.
 
 ## Development
 
-Working on Kynter itself requires Node 22+, pnpm and Bun. Using it will only need Node.
+Working on Loadken itself requires Node 22+, pnpm and Bun. Using it will only need Node.
 
 ```sh
 pnpm install

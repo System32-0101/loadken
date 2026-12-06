@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Resource } from "@kynter/core";
+import type { Resource } from "@loadken/core";
 import { readFrontmatter } from "./frontmatter.ts";
 
 export interface LocalSkill extends Resource {

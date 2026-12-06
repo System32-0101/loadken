@@ -14,18 +14,18 @@ export interface Config {
   always: string[];
 }
 
-const projectFile = (cwd: string) => join(cwd, "kynter.json");
+const projectFile = (cwd: string) => join(cwd, "loadken.json");
 
 function read(path: string): Partial<Config> {
   if (!existsSync(path)) return {};
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    throw new Error(`Kynter: ${path} is not valid JSON`);
+    throw new Error(`Loadken: ${path} is not valid JSON`);
   }
 }
 
-export const readUserConfig = () => read(join(homedir(), ".kynter.json"));
+export const readUserConfig = () => read(join(homedir(), ".loadken.json"));
 export const readProjectConfig = (cwd: string) => read(projectFile(cwd));
 export const hasProjectConfig = (cwd: string) => existsSync(projectFile(cwd));
 
@@ -36,7 +36,7 @@ export function loadConfig(cwd: string): Config {
   const sources = project.sources ?? user.sources ?? SOURCES;
   const unknown = sources.find((source) => !SOURCES.includes(source));
   if (unknown) {
-    throw new Error(`Kynter: unknown source "${unknown}". Available: ${SOURCES.join(", ")}`);
+    throw new Error(`Loadken: unknown source "${unknown}". Available: ${SOURCES.join(", ")}`);
   }
   return {
     ask: project.ask ?? user.ask ?? true,

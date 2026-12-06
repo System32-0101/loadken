@@ -1,4 +1,4 @@
-import { type Intent, normalize } from "@kynter/taxonomy";
+import { type Intent, normalize } from "@loadken/taxonomy";
 import { classifyIntents } from "./intent.ts";
 import type { ProjectProfile } from "./profile.ts";
 import { projectTechnologies, stackOf, technologiesIn } from "./technology.ts";

@@ -1,4 +1,4 @@
-import { localSkills, searchSkills } from "@kynter/providers";
+import { localSkills, searchSkills } from "@loadken/providers";
 import { shorten } from "./text.ts";
 
 /** Skills the user could install, as text for the agent. */

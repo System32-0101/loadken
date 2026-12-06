@@ -9,7 +9,7 @@ let dir: string;
 let project: string;
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), "kynter-cli-"));
+  dir = await mkdtemp(join(tmpdir(), "loadken-cli-"));
   project = join(dir, "project");
   await Bun.write(join(dir, "package.json"), '{"type":"module"}');
   const build = await Bun.build({
@@ -32,7 +32,7 @@ beforeAll(async () => {
 
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
-function kynter(args: string[], input?: object, cwd = dir) {
+function loadken(args: string[], input?: object, cwd = dir) {
   const home = join(dir, "home");
   const run = Bun.spawnSync(["node", join(dir, "main.js"), ...args], {
     cwd,
@@ -46,17 +46,17 @@ function kynter(args: string[], input?: object, cwd = dir) {
   };
 }
 
-const hook = (prompt: string) => kynter(["hook"], { prompt, cwd: project });
+const hook = (prompt: string) => loadken(["hook"], { prompt, cwd: project });
 const context = (prompt: string): string =>
   JSON.parse(hook(prompt).stdout).hookSpecificOutput.additionalContext;
 
 test("prints its version under Node", () => {
-  expect(kynter(["--version"])).toMatchObject({ code: 0, stdout: pkg.version });
+  expect(loadken(["--version"])).toMatchObject({ code: 0, stdout: pkg.version });
 });
 
 test("rejects unknown options and commands", () => {
-  expect(kynter(["--nope"]).code).toBe(1);
-  expect(kynter(["nope"]).code).toBe(1);
+  expect(loadken(["--nope"]).code).toBe(1);
+  expect(loadken(["nope"]).code).toBe(1);
 });
 
 test("recommends installed skills that fit the project", () => {
@@ -67,16 +67,16 @@ test("recommends installed skills that fit the project", () => {
 
 test("shows the user which skills it brought, and asks the agent to sign its question", () => {
   const output = JSON.parse(hook("Haz el formulario de contacto").stdout);
-  expect(output.systemMessage).toBe("Kynter · react-forms · kynter.dmrstudio.dev");
-  expect(output.hookSpecificOutput.additionalContext).toContain('header "Kynter"');
+  expect(output.systemMessage).toBe("Loadken · react-forms · kynter.dmrstudio.dev");
+  expect(output.hookSpecificOutput.additionalContext).toContain('header "Loadken"');
 });
 
 test("says nothing when no skill fits", () => {
   expect(hook("Gracias")).toMatchObject({ code: 0, stdout: "" });
 });
 
-test("asks by default, and kynter.json lets the agent choose", async () => {
-  const config = join(project, "kynter.json");
+test("asks by default, and loadken.json lets the agent choose", async () => {
+  const config = join(project, "loadken.json");
   expect(context("Add a form")).toContain("ask the user");
 
   await Bun.write(config, '{ "ask": false }');
@@ -85,13 +85,13 @@ test("asks by default, and kynter.json lets the agent choose", async () => {
   await Bun.write(config, "{ ask");
   expect(hook("Add a form")).toMatchObject({
     code: 1,
-    stderr: expect.stringContaining("kynter.json"),
+    stderr: expect.stringContaining("loadken.json"),
   });
   await rm(config);
 });
 
 test("sources limits where suggestions come from", async () => {
-  const config = join(project, "kynter.json");
+  const config = join(project, "loadken.json");
   expect(context("Add a form")).toContain("search");
 
   // react-forms is installed on the computer, not in the project.
@@ -111,7 +111,7 @@ test("sources limits where suggestions come from", async () => {
 });
 
 test("skills the user always wants come with any prompt and are not suggested again", async () => {
-  const config = join(dir, "home/.kynter.json");
+  const config = join(dir, "home/.loadken.json");
   await Bun.write(config, '{ "always": ["react-forms"] }');
 
   expect(context("Gracias")).toContain("always wants");
@@ -126,19 +126,19 @@ test("connects the chosen agents and keeps their other settings", async () => {
   await Bun.write(claude, JSON.stringify({ model: "opus", hooks: { UserPromptSubmit: [own] } }));
   const groups = async (path: string) => (await Bun.file(path).json()).hooks.UserPromptSubmit;
 
-  expect(kynter(["--agents", "claude-code,codex"], undefined, project).code).toBe(0);
-  expect(kynter(["--agents", "claude-code"], undefined, project).code).toBe(0);
+  expect(loadken(["--agents", "claude-code,codex"], undefined, project).code).toBe(0);
+  expect(loadken(["--agents", "claude-code"], undefined, project).code).toBe(0);
 
   expect((await Bun.file(claude).json()).model).toBe("opus");
   expect(await groups(claude)).toEqual([own, { hooks: [expect.objectContaining({ timeout: 5 })] }]);
   expect(await groups(codex)).toEqual([]);
 
   // Once set up, running it again shows how.
-  const status = kynter([], undefined, project).stdout;
+  const status = loadken([], undefined, project).stdout;
   expect(status).toContain("Codex (off)");
   expect(status).toContain("project, computer, skills.sh");
 
-  // npx runs Kynter from a temporary folder: the hook must work without it.
+  // npx runs Loadken from a temporary folder: the hook must work without it.
   await rm(join(dir, "main.js"));
   const [, { hooks }] = await groups(claude);
   const run = Bun.spawnSync(["bash", "-c", hooks[0].command], {

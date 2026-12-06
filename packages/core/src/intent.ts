@@ -1,4 +1,4 @@
-import { type Intent, intents, normalize, technologies, wordPattern } from "@kynter/taxonomy";
+import { type Intent, intents, normalize, technologies, wordPattern } from "@loadken/taxonomy";
 
 const intentPatterns = Object.entries(intents).map(
   ([intent, words]) => [intent as Intent, wordPattern(words)] as const,

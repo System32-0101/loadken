@@ -26,16 +26,16 @@ importers:
       '@clack/core':
         specifier: ^1.6.0
         version: 1.6.0
-      '@kynter/core':
+      '@loadken/core':
         specifier: workspace:*
         version: link:../core
-      '@kynter/providers':
+      '@loadken/providers':
         specifier: workspace:*
         version: link:../providers
 
   packages/core:
     dependencies:
-      '@kynter/taxonomy':
+      '@loadken/taxonomy':
         specifier: workspace:*
         version: link:../taxonomy
 
@@ -43,7 +43,7 @@ importers:
 
   packages/providers:
     dependencies:
-      '@kynter/core':
+      '@loadken/core':
         specifier: workspace:*
         version: link:../core
       yaml:

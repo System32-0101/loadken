@@ -1,8 +1,8 @@
-# Kynter
+# Loadken
 
 The right skill for every prompt.
 
-Skills teach coding agents how to do a task well, but you have to know which ones exist and remember to ask for them. Kynter does that for you: write a normal prompt, and your agent offers the skills that fit your project before it starts.
+Skills teach coding agents how to do a task well, but you have to know which ones exist and remember to ask for them. Loadken does that for you: write a normal prompt, and your agent offers the skills that fit your project before it starts.
 
 > Alpha: expect rough edges.
 
@@ -11,7 +11,7 @@ Skills teach coding agents how to do a task well, but you have to know which one
 Run this in your project. It needs Node 22 or later.
 
 ```sh
-npx kynter@alpha
+npx loadken@alpha
 ```
 
 Choose the agents you use, open a new session and write any prompt.
@@ -21,18 +21,18 @@ Choose the agents you use, open a new session and write any prompt.
 | Claude Code | Works                                         |
 | Codex       | Set up from its documentation, not tested yet |
 
-Run the same command again to see how Kynter is set up in the project, change its agents and settings, or turn it off. To update Kynter, run it and confirm your agents again.
+Run the same command again to see how Loadken is set up in the project, change its agents and settings, or turn it off. To update Loadken, run it and confirm your agents again.
 
 ## How it works
 
-1. Kynter reads your project: its frameworks, libraries and versions.
+1. Loadken reads your project: its frameworks, libraries and versions.
 2. It picks the installed skills that fit the project and your prompt.
 3. If none covers the task, your agent looks for one on [skills.sh](https://skills.sh). Skills that a security audit rates as high risk are left out.
 4. You choose. Nothing is installed without asking.
 
 ## Settings
 
-All optional. Change them with `npx kynter@alpha`, or edit `kynter.json` in the project. For all your projects, use `.kynter.json` in your home folder:
+All optional. Change them with `npx loadken@alpha`, or edit `loadken.json` in the project. For all your projects, use `.loadken.json` in your home folder:
 
 ```json
 {
@@ -48,7 +48,7 @@ All optional. Change them with `npx kynter@alpha`, or edit `kynter.json` in the 
 
 ## Privacy
 
-Kynter reads your prompts on your computer and doesn't send them anywhere. When your agent looks for new skills, the search words it writes go to skills.sh, and the names of the skills found go to its audit service.
+Loadken reads your prompts on your computer and doesn't send them anywhere. When your agent looks for new skills, the search words it writes go to skills.sh, and the names of the skills found go to its audit service.
 
 ## License
 

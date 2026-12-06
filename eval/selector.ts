@@ -36,7 +36,7 @@ export const keywordSelector: Selector = ({ prompt, catalog }) => {
   };
 };
 
-export const kynterSelector: Selector = ({ prompt, projectDir, catalog }) => {
+export const loadkenSelector: Selector = ({ prompt, projectDir, catalog }) => {
   const selected = shortlist(prompt, profileProject(projectDir), catalog);
   return {
     ids: selected.map(({ id }) => id),

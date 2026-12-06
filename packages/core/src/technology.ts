@@ -1,4 +1,4 @@
-import { normalize, type Technology, technologies, wordPattern } from "@kynter/taxonomy";
+import { normalize, type Technology, technologies, wordPattern } from "@loadken/taxonomy";
 import type { ProjectProfile } from "./profile.ts";
 
 const all: Record<string, Technology> = technologies;

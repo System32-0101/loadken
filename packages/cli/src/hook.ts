@@ -1,5 +1,5 @@
-import { classifyIntents, profileProject, shortlist } from "@kynter/core";
-import { type LocalSkill, localSkills } from "@kynter/providers";
+import { classifyIntents, profileProject, shortlist } from "@loadken/core";
+import { type LocalSkill, localSkills } from "@loadken/providers";
 import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
 
@@ -12,11 +12,11 @@ interface Recommendation {
 }
 
 const ALWAYS =
-  "Kynter: the user always wants these skills. Read their files now, unless you already did in this conversation.";
+  "Loadken: the user always wants these skills. Read their files now, unless you already did in this conversation.";
 
-const SUGGESTED = "Kynter: installed skills that fit this project and request.";
+const SUGGESTED = "Loadken: installed skills that fit this project and request.";
 
-const NONE = "Kynter: no installed skill fits this request.";
+const NONE = "Loadken: no installed skill fits this request.";
 
 const CHOOSE =
   "If one of them would help with this request, read its file before you start. Ignore the rest.";
@@ -29,18 +29,18 @@ const ASK =
 const discover = (search: string) =>
   `If this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic, and use this instead of the find-skills skill: it also checks security audits.`;
 
-/** How the agent labels its question, so the user knows Kynter asked it. */
-const LABEL = `Give any question about skills the header "Kynter" and end it with "(suggested by Kynter · ${SITE})".`;
+/** How the agent labels its question, so the user knows Loadken asked it. */
+const LABEL = `Give any question about skills the header "Loadken" and end it with "(suggested by Loadken · ${SITE})".`;
 
 const names = (skills: LocalSkill[]) => skills.map(({ id }) => id.replace("skill:", ""));
 
-/** The line the user sees in their agent when Kynter brings skills. Empty when it brings none. */
+/** The line the user sees in their agent when Loadken brings skills. Empty when it brings none. */
 export function notice({
   always,
   suggested,
 }: Pick<Recommendation, "always" | "suggested">): string {
   const skills = [...names(always), ...names(suggested)];
-  return skills.length ? `Kynter · ${skills.join(", ")} · ${SITE}` : "";
+  return skills.length ? `Loadken · ${skills.join(", ")} · ${SITE}` : "";
 }
 
 const list = (skills: LocalSkill[]) =>
@@ -74,7 +74,7 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
       (skill) =>
         !isAlways(skill) &&
         config.sources.includes(skill.scope) &&
-        // Kynter already does what it does.
+        // Loadken already does what it does.
         skill.id !== "skill:find-skills",
     ),
   );

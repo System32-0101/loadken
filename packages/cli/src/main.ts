@@ -6,9 +6,9 @@ import { hook } from "./hook.ts";
 import { init } from "./init.ts";
 import { search } from "./search.ts";
 
-const HELP = `Usage: kynter [command] [options]
+const HELP = `Usage: loadken [command] [options]
 
-Without a command, sets Kynter up in this project, or shows and changes its settings.
+Without a command, sets Loadken up in this project, or shows and changes its settings.
 
 Commands:
   search <topic> Find skills to install on skills.sh

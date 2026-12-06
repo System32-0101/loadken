@@ -1,5 +1,5 @@
 {
-  "name": "kynter",
+  "name": "loadken",
   "version": "0.1.0-alpha.2",
   "description": "The right skill for every prompt, for Claude Code and other coding agents",
   "keywords": [
@@ -14,7 +14,7 @@
   "license": "FSL-1.1-MIT",
   "type": "module",
   "bin": {
-    "kynter": "dist/main.js"
+    "loadken": "dist/main.js"
   },
   "files": [
     "dist"
@@ -26,8 +26,8 @@
     "build": "bun build.ts"
   },
   "devDependencies": {
-    "@kynter/core": "workspace:*",
-    "@kynter/providers": "workspace:*",
+    "@loadken/core": "workspace:*",
+    "@loadken/providers": "workspace:*",
     "@clack/core": "^1.6.0"
   }
 }

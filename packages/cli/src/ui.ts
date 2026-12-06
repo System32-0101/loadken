@@ -13,7 +13,7 @@ const MARKER =
 
 const style = (code: string, text: string) => (hasColor && text ? `${code}${text}\x1b[0m` : text);
 
-/** Highlighter stroke. As on the website, it means "Kynter picked this". */
+/** Highlighter stroke. As on the website, it means "Loadken picked this". */
 export const mark = (text: string) => style(MARKER, text);
 export const dim = (text: string) => style("\x1b[2m", text);
 
