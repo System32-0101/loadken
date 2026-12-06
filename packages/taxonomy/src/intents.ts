@@ -88,3 +88,9 @@ export const intents = {
 } as const;
 
 export type Intent = keyof typeof intents;
+
+/**
+ * Intents that say where in the app a request is, not what to do there. In "test the header
+ * menu", the task is testing; frontend only says where.
+ */
+export const AREAS: readonly Intent[] = ["frontend", "backend", "database"];

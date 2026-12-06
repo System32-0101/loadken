@@ -1,4 +1,4 @@
-import { type Intent, normalize } from "@loadken/taxonomy";
+import { AREAS, type Intent, normalize } from "@loadken/taxonomy";
 import { classifyIntents } from "./intent.ts";
 import type { ProjectProfile } from "./profile.ts";
 import { projectTechnologies, stackOf, technologiesIn } from "./technology.ts";
@@ -18,6 +18,21 @@ function focus(text: string): Partial<Record<Intent, number>> {
   return Object.fromEntries(found.map(([intent, weight]) => [intent, weight / total]));
 }
 
+/** How much an area counts next to a task, such as frontend in "test the header menu". */
+const AREA_WEIGHT = 0.3;
+
+const isTask = (intent: Intent) => !AREAS.includes(intent);
+
+/** The prompt's intents. When it asks for a task, the area it happens in only breaks ties. */
+function taskFirst(found: Partial<Record<Intent, number>>): [Intent, number][] {
+  const intents = Object.entries(found) as [Intent, number][];
+  const hasTask = intents.some(([intent]) => isTask(intent));
+  return intents.map(([intent, weight]) => [
+    intent,
+    hasTask && !isTask(intent) ? weight * AREA_WEIGHT : weight,
+  ]);
+}
+
 /** Resources that fit the project, the most likely to help with the prompt first. */
 export function shortlist<T extends Resource>(
   prompt: string,
@@ -27,30 +42,40 @@ export function shortlist<T extends Resource>(
 ): T[] {
   const project = projectTechnologies(profile);
   const available = new Set([...project, ...technologiesIn(prompt)]);
-  const intents = Object.entries(classifyIntents(prompt)) as [Intent, number][];
+  const intents = taskFirst(classifyIntents(prompt));
   const promptWords = words(prompt);
-  const sameIntent = (text: string) => {
+  const sameIntent = (text: string, only: (intent: Intent) => boolean = () => true) => {
     const about = focus(text);
-    return intents.reduce((sum, [id, weight]) => sum + weight * (about[id] ?? 0), 0);
+    return intents
+      .filter(([id]) => only(id))
+      .reduce((sum, [id, weight]) => sum + weight * (about[id] ?? 0), 0);
   };
 
   const scored = resources.map((resource) => {
     const [kind, slug = ""] = resource.id.split(":");
     const name = slug.replaceAll("-", " ");
     const text = `${name} ${resource.description}`;
-    const named = stackOf(name);
+    // Docs are about one technology, even one with no alternatives, such as Commander.
+    const named = kind === "docs" ? technologiesIn(name) : stackOf(name);
     const specific = named.length ? named : stackOf(resource.description);
-    const inStack = specific.some((id) => available.has(id));
     // A new project has no stack to compare with.
-    if (project.size && specific.length && !inStack) return { resource, score: 0 };
+    if (project.size && specific.length && !specific.some((id) => available.has(id))) {
+      return { resource, score: 0 };
+    }
+    // Made for something the project uses, even something with no alternatives, like Tailwind.
+    const inStack = technologiesIn(kind === "docs" ? name : text).some((id) => available.has(id));
 
     // The name says what a resource is for better than a long description does.
     // The word "documentation" in the description of some docs says nothing about the task.
-    const intent = sameIntent(name) + (kind === "docs" ? 0 : sameIntent(resource.description));
+    const sharedIntent = (only?: (intent: Intent) => boolean) =>
+      sameIntent(name, only) + (kind === "docs" ? 0 : sameIntent(resource.description, only));
+    const intent = sharedIntent();
     // One shared word says little in a short prompt: "dark mode" is not about every other mode.
     const sameWords = words(text).intersection(promptWords).size / Math.max(promptWords.size, 4);
     // Made for this stack: worth offering for any task, even when its intent was missed.
     const stack = inStack && intents.length ? 0.2 : 0;
+    // Sharing only the area says little: "frontend" alone fits every frontend skill there is.
+    if (!inStack && !sameWords && !sharedIntent(isTask)) return { resource, score: 0 };
     return { resource, score: intent + sameWords + stack };
   });
 
