@@ -1,12 +1,13 @@
 import { profileProject, projectTechnologies } from "@loadken/core";
 import { localSkills } from "@loadken/providers";
-import { AGENTS, connect, isConnected, isDetected } from "./agents.ts";
+import { AGENTS, connect, isConnected, isDetected, runsKynter } from "./agents.ts";
 import {
   type Config,
   hasProjectConfig,
   loadConfig,
   readProjectConfig,
   readUserConfig,
+  renameKynterConfig,
   SOURCES,
   type Source,
   saveProjectConfig,
@@ -145,6 +146,14 @@ export async function init(cwd: string, given?: string[]) {
       `Unknown agent: ${unknown}. Available: ${AGENTS.map(({ id }) => id).join(", ")}`,
     );
   }
+  // Kynter was Loadken's name before 0.1.0-alpha.3.
+  const renamed = [
+    ...renameKynterConfig(cwd),
+    ...AGENTS.filter((agent) => runsKynter(cwd, agent)).map((agent) => {
+      connect(cwd, agent, true);
+      return agent.hooks;
+    }),
+  ];
   const isSetUp = AGENTS.some((agent) => isConnected(cwd, agent));
   if (!given && !isSetUp && !process.stdin.isTTY) {
     throw new Error("Choose the agents with --agents: there is no terminal to ask in");
@@ -158,6 +167,7 @@ export async function init(cwd: string, given?: string[]) {
   const technologies = [...projectTechnologies(profileProject(cwd))];
   printFact("Project", technologies.join(", ") || "no known technologies yet");
   printFact("Skills", `${localSkills(cwd).length} installed`);
+  if (renamed.length) printFact("Kynter", `is now Loadken in ${renamed.map(dim).join(", ")}`);
 
   if (given) await connectAgents(cwd, given);
   else if (isSetUp) await manage(cwd);

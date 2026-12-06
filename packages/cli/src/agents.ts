@@ -43,8 +43,13 @@ interface Settings {
   hooks?: { UserPromptSubmit?: HookGroup[]; [event: string]: HookGroup[] | undefined };
 }
 
-const isLoadken = ({ hooks }: HookGroup) =>
-  hooks.some(({ command }) => /loadken.* hook$/i.test(command));
+const runs =
+  (pattern: RegExp) =>
+  ({ hooks }: HookGroup) =>
+    hooks.some(({ command }) => pattern.test(command));
+const isLoadken = runs(/loadken.* hook$/i);
+/** Kynter was Loadken's name before 0.1.0-alpha.3. */
+const isKynter = runs(/kynter.* hook$/i);
 
 function readSettings(path: string): Settings {
   if (!existsSync(path)) return {};
@@ -74,12 +79,19 @@ export const isDetected = (cwd: string, { folder }: Agent) =>
 export const isConnected = (cwd: string, { hooks }: Agent) =>
   readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isLoadken) ?? false;
 
-/** Adds or removes Loadken's hook and leaves the rest of the agent's settings as they were. */
+/** Whether the agent still runs Kynter's hook in this project. */
+export const runsKynter = (cwd: string, { hooks }: Agent) =>
+  readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false;
+
+/**
+ * Adds or removes Loadken's hook and leaves the rest of the agent's settings as they were.
+ * A hook left by Kynter goes either way.
+ */
 export function connect(cwd: string, agent: Agent, enabled: boolean) {
   const path = join(cwd, agent.hooks);
   const settings = readSettings(path);
   const groups = settings.hooks?.UserPromptSubmit ?? [];
-  const others = groups.filter((group) => !isLoadken(group));
+  const others = groups.filter((group) => !isLoadken(group) && !isKynter(group));
   if (!enabled && others.length === groups.length) return;
 
   const added = enabled

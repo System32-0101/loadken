@@ -119,6 +119,28 @@ test("skills the user always wants come with any prompt and are not suggested ag
   await rm(config);
 });
 
+test("moves a project set up with Kynter, its old name, to Loadken", async () => {
+  const old = join(dir, "kynter-project");
+  const settings = join(old, ".claude/settings.local.json");
+  const own = { hooks: [{ type: "command", command: "echo mine" }] };
+  const kynter = { hooks: [{ type: "command", command: 'node "/home/.kynter/kynter.mjs" hook' }] };
+  await Bun.write(settings, JSON.stringify({ hooks: { UserPromptSubmit: [own, kynter] } }));
+  await Bun.write(join(old, "kynter.json"), '{"ask":false}');
+
+  const run = loadken([], undefined, old);
+  expect(run.code).toBe(0);
+  expect(run.stdout).toContain("is now Loadken");
+  expect(run.stdout).toContain("the agent chooses");
+
+  const groups = (await Bun.file(settings).json()).hooks.UserPromptSubmit;
+  expect(groups).toHaveLength(2);
+  const [mine, ours] = groups;
+  expect(mine).toEqual(own);
+  expect(ours.hooks[0].command).toMatch(/loadken\.mjs" hook$/);
+  expect(await Bun.file(join(old, "kynter.json")).exists()).toBe(false);
+  expect(await Bun.file(join(old, "loadken.json")).json()).toEqual({ ask: false });
+});
+
 test("connects the chosen agents and keeps their other settings", async () => {
   const claude = join(project, ".claude/settings.local.json");
   const codex = join(project, ".codex/hooks.json");

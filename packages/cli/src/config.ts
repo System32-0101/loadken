@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -23,6 +23,23 @@ function read(path: string): Partial<Config> {
   } catch {
     throw new Error(`Loadken: ${path} is not valid JSON`);
   }
+}
+
+/**
+ * Kynter was Loadken's name before 0.1.0-alpha.3. Renames its settings files, the project's and
+ * the user's, unless Loadken already has its own. Returns the new paths.
+ */
+export function renameKynterConfig(cwd: string): string[] {
+  const files: [string, string][] = [
+    [join(cwd, "kynter.json"), projectFile(cwd)],
+    [join(homedir(), ".kynter.json"), join(homedir(), ".loadken.json")],
+  ];
+  return files
+    .filter(([from, to]) => existsSync(from) && !existsSync(to))
+    .map(([from, to]) => {
+      renameSync(from, to);
+      return to;
+    });
 }
 
 export const readUserConfig = () => read(join(homedir(), ".loadken.json"));
