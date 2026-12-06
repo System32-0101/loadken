@@ -1,18 +1,18 @@
 import type { Intent } from "../packages/taxonomy/src/index.ts";
 import type { ResourceId } from "./catalog.ts";
 
-export interface Case {
+export interface Case<Id extends string = ResourceId> {
   id: string;
   /** Folder in eval/fixtures. */
   fixture: string;
   prompt: string;
   intents: Intent[];
   /** Must be selected. Empty when the prompt needs no resources. */
-  required: ResourceId[];
+  required: Id[];
   /** Fine to select, not missed when absent. */
-  relevant?: ResourceId[];
+  relevant?: Id[];
   /** Must never be selected. */
-  forbidden?: ResourceId[];
+  forbidden?: Id[];
 }
 
 export const cases: Case[] = [

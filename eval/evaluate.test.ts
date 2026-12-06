@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type Case, cases } from "./cases.ts";
+import { realCases, realUnseenCases } from "./cases-real.ts";
 import { unseenCases } from "./cases-unseen.ts";
 import { evaluate } from "./evaluate.ts";
 
@@ -45,7 +46,7 @@ test("cases that need nothing only count towards false positives", async () => {
 });
 
 test("every case has a unique id and an existing fixture", () => {
-  const all = [...cases, ...unseenCases];
+  const all = [...cases, ...unseenCases, ...realCases, ...realUnseenCases];
   expect(new Set(all.map(({ id }) => id)).size).toBe(all.length);
   for (const { fixture } of all) {
     expect(existsSync(join(import.meta.dir, "fixtures", fixture))).toBe(true);

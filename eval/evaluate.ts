@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { Case } from "./cases.ts";
-import { catalog } from "./catalog.ts";
+import { catalog as madeUp, type Resource } from "./catalog.ts";
 import type { Selector } from "./selector.ts";
 
 const K = 3;
@@ -21,7 +21,11 @@ export interface CaseResult {
   ms: number;
 }
 
-async function evaluateCase(select: Selector, testCase: Case): Promise<CaseResult> {
+async function evaluateCase(
+  select: Selector,
+  testCase: Case<string>,
+  catalog: readonly Resource[],
+): Promise<CaseResult> {
   const start = performance.now();
   const { ids, text } = await select({
     prompt: testCase.prompt,
@@ -63,9 +67,14 @@ const mean = (values: (number | null)[]) => {
 const p95 = (values: number[]) =>
   values.toSorted((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1] ?? 0;
 
-export async function evaluate(select: Selector, cases: Case[]) {
+/** Scores a selector on labelled cases, with the made-up catalog unless another is given. */
+export async function evaluate(
+  select: Selector,
+  cases: Case<string>[],
+  catalog: readonly Resource[] = madeUp,
+) {
   const results: CaseResult[] = [];
-  for (const testCase of cases) results.push(await evaluateCase(select, testCase));
+  for (const testCase of cases) results.push(await evaluateCase(select, testCase, catalog));
 
   return {
     results,
