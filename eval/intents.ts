@@ -1,5 +1,6 @@
 import { classifyIntents } from "../packages/core/src/index.ts";
 import { cases } from "./cases.ts";
+import { unseenCases } from "./cases-unseen.ts";
 import tuning from "./prompts-tuning.json" with { type: "json" };
 import unseen from "./prompts-unseen.json" with { type: "json" };
 
@@ -19,5 +20,5 @@ export const intentScores = {
   /** Prompts the vocabulary was written with. */
   known: f1([...cases, ...tuning]),
   /** The honest score. Never add words to the taxonomy because of these prompts. */
-  unseen: f1(unseen),
+  unseen: f1([...unseen, ...unseenCases]),
 };
