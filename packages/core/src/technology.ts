@@ -19,6 +19,8 @@ export function projectTechnologies({ dependencies, signals }: ProjectProfile): 
       ([id, { packages = [] }]) => signals.includes(id) || packages.some((p) => p in dependencies),
     )
     .flatMap(([id, { implies = [] }]) => [id, ...implies]);
+  // npm dependencies make it a JavaScript project, so skills for other languages are left out.
+  if (Object.keys(dependencies).length) used.push("javascript");
   return new Set(used);
 }
 
@@ -31,3 +33,6 @@ export function stackOf(text: string): string[] {
   const implied = new Set(named.flatMap((id) => all[id]?.implies ?? []));
   return named.filter((id) => all[id]?.slot && !implied.has(id));
 }
+
+/** Where a technology fits, when it has alternatives: Jest and Vitest are both unit tests. */
+export const slotOf = (id: string) => all[id]?.slot;

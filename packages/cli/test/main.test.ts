@@ -67,7 +67,7 @@ test("recommends installed skills that fit the project", () => {
 
 test("first tells the agent what it read: the project, the task and where", () => {
   expect(context("Write a test for the contact form").split("\n")[0]).toBe(
-    "Loadken: this is a react project, and the request is about testing in the frontend.",
+    "Loadken: this is a react, javascript project, and the request is about testing in the frontend.",
   );
 });
 

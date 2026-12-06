@@ -10,7 +10,7 @@ export interface Technology {
   /** Other technologies that come with it. */
   implies?: string[];
   /** Technologies in the same slot replace each other: Jest or Vitest. */
-  slot?: "database" | "server" | "ui" | "site" | "data" | "unit-tests";
+  slot?: "database" | "server" | "ui" | "site" | "data" | "unit-tests" | "language" | "cloud";
 }
 
 export const technologies = {
@@ -111,6 +111,21 @@ export const technologies = {
   typescript: { aliases: "typescript", packages: ["typescript"] },
   commander: { aliases: "commander", packages: ["commander"] },
   zod: { aliases: "zod", packages: ["zod"] },
+  // Languages and clouds are here so that skills for other ones are left out.
+  javascript: { aliases: "javascript", slot: "language" },
+  python: { aliases: "python django flask fastapi pydantic", slot: "language" },
+  golang: { aliases: "golang", slot: "language" },
+  java: { aliases: "java spring+boot quarkus", slot: "language" },
+  kotlin: { aliases: "kotlin", slot: "language" },
+  ruby: { aliases: "ruby rails", slot: "language" },
+  php: { aliases: "php laravel symfony", slot: "language" },
+  rust: { aliases: "rust cargo", slot: "language" },
+  dotnet: { aliases: "dotnet csharp", slot: "language" },
+  swift: { aliases: "swift swiftui", slot: "language" },
+  azure: { aliases: "azure", packages: ["@azure/identity"], intents: ["devops"], slot: "cloud" },
+  aws: { aliases: "aws", packages: ["aws-sdk", "aws-cdk-lib"], intents: ["devops"], slot: "cloud" },
+  gcp: { aliases: "gcp google+cloud", packages: ["@google-cloud/storage"], slot: "cloud" },
+  cloudflare: { aliases: "cloudflare wrangler", packages: ["wrangler"], slot: "cloud" },
 } as const satisfies Record<string, Technology>;
 
 export type TechnologyId = keyof typeof technologies;
