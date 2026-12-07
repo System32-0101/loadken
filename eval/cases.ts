@@ -13,6 +13,8 @@ export interface Case<Id extends string = ResourceId> {
   relevant?: Id[];
   /** Must never be selected. */
   forbidden?: Id[];
+  /** The only skills the user has, when not the whole catalog. */
+  installed?: readonly Id[];
 }
 
 export const cases: Case[] = [

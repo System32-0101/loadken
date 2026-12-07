@@ -30,7 +30,9 @@ async function evaluateCase(
   const { ids, text } = await select({
     prompt: testCase.prompt,
     projectDir: join(import.meta.dir, "fixtures", testCase.fixture),
-    catalog,
+    catalog: testCase.installed
+      ? catalog.filter(({ id }) => testCase.installed?.includes(id))
+      : catalog,
   });
   const ms = performance.now() - start;
 
