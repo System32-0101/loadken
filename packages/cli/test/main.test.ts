@@ -125,6 +125,18 @@ test("skills the user always wants come with any prompt and are not suggested ag
   await rm(config);
 });
 
+test("essentials come first with requests, not with a thanks, and are not suggested again", async () => {
+  const config = join(dir, "home/.loadken.json");
+  await Bun.write(config, '{ "essentials": ["vue-forms"] }');
+
+  const text = context("Add a form to the signup page");
+  expect(text).toContain("essential skills the user chose");
+  expect(text.indexOf("- vue-forms")).toBeLessThan(text.indexOf("installed skills that fit"));
+  expect(text.match(/- vue-forms/g)).toHaveLength(1);
+  expect(hook("Gracias").stdout).not.toContain("vue-forms");
+  await rm(config);
+});
+
 test("moves a project set up with Kynter, its old name, to Loadken", async () => {
   const old = join(dir, "kynter-project");
   const settings = join(old, ".claude/settings.local.json");

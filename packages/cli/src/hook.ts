@@ -7,6 +7,8 @@ interface Recommendation {
   /** What Loadken read: the project's technologies, and what the request asks to do and where. */
   read?: { technologies: string[]; tasks: string[]; areas: string[] };
   always: LocalSkill[];
+  /** Essential skills the user chose for any project, offered before the suggested ones. */
+  essentials?: LocalSkill[];
   suggested: LocalSkill[];
   /** Skills the request asks for, but made for an alternative to what the project uses. */
   excluded?: LocalSkill[];
@@ -17,6 +19,9 @@ interface Recommendation {
 
 const ALWAYS =
   "Loadken: the user always wants these skills. Read their files now, unless you already did in this conversation.";
+
+const ESSENTIAL =
+  "Loadken: essential skills the user chose for any project. When one fits this request, put it first.";
 
 const SUGGESTED = "Loadken: installed skills that fit this project and request.";
 
@@ -52,7 +57,10 @@ export function framing({ technologies, tasks, areas }: NonNullable<Recommendati
 
 const names = (skills: LocalSkill[]) => skills.map(({ id }) => id.replace("skill:", ""));
 
-/** The line the user sees in their agent when Loadken brings skills. Empty when it brings none. */
+/**
+ * The line the user sees in their agent when Loadken brings skills. Empty when it brings none.
+ * Essentials are left out: they are on offer in almost every prompt, so naming them says nothing.
+ */
 export function notice({
   always,
   suggested,
@@ -78,20 +86,24 @@ const unfit = (skills: LocalSkill[]) =>
 export function recommend({
   read,
   always,
+  essentials = [],
   suggested,
   excluded = [],
   ask,
   search,
 }: Recommendation): string {
-  const asks = (suggested.length > 0 && ask) || Boolean(search);
-  const says = always.length > 0 || suggested.length > 0 || excluded.length > 0 || Boolean(search);
+  const offers = essentials.length + suggested.length > 0;
+  const asks = (offers && ask) || Boolean(search);
+  const says = always.length > 0 || offers || excluded.length > 0 || Boolean(search);
   const frame = read && says ? framing(read) : "";
   return [
     ...(frame ? [frame] : []),
     ...(always.length ? [ALWAYS, ...list(always)] : []),
-    ...(suggested.length ? [SUGGESTED, ...list(suggested), ask ? ASK : CHOOSE] : []),
+    ...(essentials.length ? [ESSENTIAL, ...list(essentials)] : []),
+    ...(suggested.length ? [SUGGESTED, ...list(suggested)] : []),
+    ...(offers ? [ask ? ASK : CHOOSE] : []),
     ...unfit(excluded),
-    ...(search ? [...(suggested.length ? [] : [NONE]), discover(search)] : []),
+    ...(search ? [...(offers ? [] : [NONE]), discover(search)] : []),
     ...(asks ? [LABEL] : []),
   ].join("\n");
 }
@@ -105,12 +117,17 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
   const { tasks, areas } = describeRequest(prompt);
   const isTask = tasks.length + areas.length > 0;
   const always = skills.filter(isAlways);
+  const isEssential = ({ id }: LocalSkill) => config.essentials.includes(id.replace("skill:", ""));
+  // A thanks or a "go on" is not a request an essential could help with.
+  const isRequest = isTask || prompt.trim().split(/\s+/).length >= 3;
+  const essentials = isRequest ? skills.filter(isEssential) : [];
   const { suggested, excluded } = shortlist(
     prompt,
     profile,
     skills.filter(
       (skill) =>
         !isAlways(skill) &&
+        !isEssential(skill) &&
         config.sources.includes(skill.scope) &&
         // Loadken already does what it does.
         skill.id !== "skill:find-skills",
@@ -119,6 +136,7 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
   const additionalContext = recommend({
     read: { technologies: [...projectTechnologies(profile)], tasks, areas },
     always,
+    essentials,
     suggested,
     excluded,
     ask: config.ask,
