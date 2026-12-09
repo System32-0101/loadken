@@ -12,6 +12,8 @@ export interface Config {
   sources: readonly Source[];
   /** Skills to use in every request, without asking. */
   always: string[];
+  /** Essential skills: offered before the other suggestions when they fit the request. */
+  essentials: string[];
 }
 
 const projectFile = (cwd: string) => join(cwd, "loadken.json");
@@ -55,10 +57,14 @@ export function loadConfig(cwd: string): Config {
   if (unknown) {
     throw new Error(`Loadken: unknown source "${unknown}". Available: ${SOURCES.join(", ")}`);
   }
+  const always = [...new Set([...(user.always ?? []), ...(project.always ?? [])])];
+  const essentials = [...(user.essentials ?? []), ...(project.essentials ?? [])];
   return {
     ask: project.ask ?? user.ask ?? true,
     sources,
-    always: [...(user.always ?? []), ...(project.always ?? [])],
+    always,
+    // An essential set to "always" is used without asking, so it is not offered as well.
+    essentials: [...new Set(essentials)].filter((name) => !always.includes(name)),
   };
 }
 

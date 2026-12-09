@@ -1,0 +1,63 @@
+/** How much an essential skill is worth to most people: init checks the high ones. */
+export type Priority = "high" | "medium" | "project" | "optional";
+
+export interface Essential {
+  /** The skill's name, as its SKILL.md gives it and `--skill` takes it. */
+  name: string;
+  /** GitHub owner/repo, as `npx skills add` takes it. */
+  source: string;
+  license: string;
+  priority: Priority;
+  /** What it does, in one line. */
+  description: string;
+  /** What it installs or sends, for the user to know before installing it. */
+  warning?: string;
+}
+
+/**
+ * Skills useful in any project, whatever its stack. One skill each, never a collection. Each was
+ * read in full, scripts included, and checked against the security audits on skills.sh. The website lists
+ * the same ones: keep loadken-web's essentials page in step.
+ *
+ * Left out: muscle-memory (alektrich/skills) states no license, so its author keeps all rights.
+ */
+export const ESSENTIALS: readonly Essential[] = [
+  {
+    name: "prompt-enhancer",
+    source: "sammcj/agentic-coding",
+    license: "Apache-2.0",
+    priority: "high",
+    description:
+      "Rewrites a prompt the way an expert would ask it, without changing what you asked",
+  },
+  {
+    name: "verification-before-completion",
+    source: "obra/superpowers",
+    license: "MIT",
+    priority: "high",
+    description: "The agent runs the checks and reads their output before it says the work is done",
+  },
+  {
+    name: "caveman",
+    source: "JuliusBrussee/caveman",
+    license: "Apache-2.0",
+    priority: "medium",
+    description: "The agent answers in short, plain sentences and keeps every technical detail",
+  },
+  {
+    name: "graphify",
+    source: "Graphify-Labs/graphify",
+    license: "Apache-2.0",
+    priority: "project",
+    description: "Turns your code and docs into a knowledge graph the agent can query",
+    warning:
+      "Installs the Python package graphifyy, and sends your documents and images to Gemini when GEMINI_API_KEY or GOOGLE_API_KEY is set",
+  },
+];
+
+/** The command that installs a skill from skills.sh, for this project or for the whole computer. */
+export const installCommand = (
+  { source, name }: Pick<Essential, "source" | "name">,
+  scope: "project" | "computer" = "project",
+) =>
+  `npx --yes skills add ${source} --skill ${name} --yes${scope === "computer" ? " --global" : ""}`;

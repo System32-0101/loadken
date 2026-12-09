@@ -108,7 +108,8 @@ async function setUp(cwd: string) {
 
 /** Later runs: shows how Loadken is set up and lets the user change it. */
 async function manage(cwd: string) {
-  const { ask, sources, always } = loadConfig(cwd);
+  const config = loadConfig(cwd);
+  const { ask, sources, always, essentials } = config;
   const connected = AGENTS.filter((agent) => isConnected(cwd, agent)).map(({ id }) => id);
   const agents = AGENTS.map(({ id, name }) =>
     connected.includes(id) ? mark(` ${name} `) : dim(`${name} (off)`),
@@ -117,6 +118,7 @@ async function manage(cwd: string) {
   printFact("Choice", ask ? "asks which skills to use" : "the agent chooses");
   printFact("Sources", sources.join(", ") || "none");
   printFact("Always", always.join(", ") || "none");
+  printFact("Essentials", essentials.join(", ") || "none");
   if (!process.stdin.isTTY) return;
 
   const change = await pick("What do you want to change?", [
@@ -129,7 +131,7 @@ async function manage(cwd: string) {
     return chosen ? connectAgents(cwd, chosen) : nothingChanged();
   }
   if (change === "settings") {
-    const use = await askUse({ ask, sources, always });
+    const use = await askUse(config);
     const projectAlways = use && (await askAlways(cwd));
     if (!use || !projectAlways) return nothingChanged();
     saveProjectConfig(cwd, { ...use, always: projectAlways });
