@@ -1,0 +1,13 @@
+{
+  "name": "next-fastapi",
+  "private": true,
+  "dependencies": {
+    "next": "^16",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "vitest": "^3",
+    "typescript": "^5"
+  }
+}

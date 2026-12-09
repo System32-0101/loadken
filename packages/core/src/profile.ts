@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { directDependencies, lockfiles, type Versions, type Workspaces } from "./lockfiles.ts";
 
@@ -26,6 +26,40 @@ const SIGNALS: { signal: string; paths: string[]; requires?: string }[] = [
   { signal: "next-pages-router", paths: ["pages", "src/pages"], requires: "next" },
   { signal: "nest-modules", paths: ["src/modules"], requires: "@nestjs/core" },
 ];
+
+/** Files that show another language in the project, such as a Python API next to the web app. */
+const LANGUAGES: { signal: string; files: RegExp }[] = [
+  { signal: "python", files: /^(pyproject.toml|requirements.txt|setup.py|Pipfile)$/ },
+  { signal: "golang", files: /^go.mod$/ },
+  { signal: "rust", files: /^Cargo.toml$/ },
+  { signal: "java", files: /^(pom.xml|build.gradle(.kts)?)$/ },
+  { signal: "ruby", files: /^Gemfile$/ },
+  { signal: "php", files: /^composer.json$/ },
+  { signal: "dotnet", files: /.(csproj|sln)$/ },
+];
+
+const SKIPPED = new Set(["node_modules", "dist", "build", "vendor"]);
+
+/** Languages with files in a folder or in the folders right inside it. */
+function detectLanguages(dir: string): string[] {
+  const entries = (folder: string) => {
+    try {
+      return readdirSync(folder, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  };
+  const top = entries(dir);
+  const inside = top
+    .filter(
+      (entry) => entry.isDirectory() && !entry.name.startsWith(".") && !SKIPPED.has(entry.name),
+    )
+    .flatMap((entry) => entries(join(dir, entry.name)));
+  const names = [...top, ...inside].filter((entry) => entry.isFile()).map(({ name }) => name);
+  return LANGUAGES.filter(({ files }) => names.some((name) => files.test(name))).map(
+    ({ signal }) => signal,
+  );
+}
 
 function findUp(from: string, files: readonly string[]): string | null {
   for (let dir = from; ; dir = dirname(dir)) {
@@ -75,6 +109,7 @@ export function profileProject(cwd: string): ProjectProfile {
     folder === "." ? [...workspaces] : ([[folder, workspaces.get(folder) ?? {}]] as const);
   const signals = included.flatMap(([path, versions]) => detectSignals(join(root, path), versions));
   if (folder !== ".") signals.push(...detectSignals(root, {}));
+  signals.push(...detectLanguages(root));
   if (workspaces.size > 1) signals.push("monorepo");
 
   return {

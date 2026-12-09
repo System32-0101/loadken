@@ -14,6 +14,7 @@ const expected: Record<string, [packageManager: string, ...signals: string[]]> =
   "hono-bun": ["bun"],
   "nest-mongoose": ["pnpm", "docker", "nest-modules"],
   "nest-prisma": ["npm", "docker", "postgresql"],
+  "next-fastapi": ["npm", "python"],
   "next-pages": ["npm", "next-pages-router"],
   "next-shop": ["pnpm", "next-app-router"],
   "node-cli": ["pnpm", "github-actions"],
@@ -55,4 +56,9 @@ test("leaves versions unknown without a lockfile", async () => {
     signals: [],
   });
   rmSync(dir, { recursive: true });
+});
+
+test("finds other languages in the repository, such as a Python API next to the web app", () => {
+  expect(profileProject(join(fixtures, "next-fastapi")).signals).toContain("python");
+  expect(profileProject(join(fixtures, "next-shop")).signals).not.toContain("python");
 });
