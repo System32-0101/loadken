@@ -8,11 +8,19 @@ import { detectRunner, ESSENTIALS, installCommand, missing } from "../src/essent
 test("each essential is one skill from a GitHub repository, listed once", () => {
   const names = ESSENTIALS.map(({ name }) => name);
   expect(new Set(names).size).toBe(names.length);
-  for (const { name, source, license } of ESSENTIALS) {
+  for (const { name, source, license, warning } of ESSENTIALS) {
     expect(name).toMatch(/^[a-z0-9-]+$/);
     expect(source).toMatch(/^[\w.-]+\/[\w.-]+$/);
     expect(license).not.toBe("");
+    // With no license, the user hears it before choosing.
+    if (license === null) expect(warning).toBeString();
   }
+});
+
+test("only the high-priority essentials come checked", () => {
+  const high = ESSENTIALS.filter(({ priority }) => priority === "high").map(({ name }) => name);
+  expect(high).toEqual(["prompt-enhancer", "verification-before-completion"]);
+  expect(ESSENTIALS.map(({ name }) => name)).toContain("muscle-memory");
 });
 
 test("installs one skill, for the project or for the whole computer", () => {

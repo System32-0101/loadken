@@ -8,7 +8,8 @@ export interface Essential {
   name: string;
   /** GitHub owner/repo, as `npx skills add` takes it. */
   source: string;
-  license: string;
+  /** SPDX id, or null when the repository states none and its author keeps all rights. */
+  license: string | null;
   priority: Priority;
   /** What it does, in one line. */
   description: string;
@@ -20,8 +21,6 @@ export interface Essential {
  * Skills useful in any project, whatever its stack. One skill each, never a collection. Each was
  * read in full, scripts included, and checked against the security audits on skills.sh. The website lists
  * the same ones: keep loadken-web's essentials page in step.
- *
- * Left out: muscle-memory (alektrich/skills) states no license, so its author keeps all rights.
  */
 export const ESSENTIALS: readonly Essential[] = [
   {
@@ -54,6 +53,15 @@ export const ESSENTIALS: readonly Essential[] = [
     description: "Turns your code and docs into a knowledge graph the agent can query",
     warning:
       "Installs the Python package graphifyy, and sends your documents and images to Gemini when GEMINI_API_KEY or GOOGLE_API_KEY is set",
+  },
+  {
+    name: "muscle-memory",
+    source: "alektrich/skills",
+    license: null,
+    priority: "optional",
+    description:
+      "The agent becomes a mentor: you write the code, it reviews it and gives hints instead of the solution",
+    warning: "States no license, so its author keeps all rights",
   },
 ];
 
