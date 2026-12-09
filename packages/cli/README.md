@@ -77,22 +77,22 @@ All of it runs on your computer in a few milliseconds, with rules, not a model: 
 
 A short list of skills that help in any project. Loadken offers the ones you choose in every request, before the suggestions for the task.
 
-| Skill | What it does | Source | License |
-| --- | --- | --- | --- |
-| `prompt-enhancer` | Rewrites a prompt the way an expert would ask it, without changing what you asked | [sammcj/agentic-coding](https://github.com/sammcj/agentic-coding) | Apache-2.0 |
-| `verification-before-completion` | The agent runs the checks and reads their output before it says the work is done | [obra/superpowers](https://github.com/obra/superpowers) | MIT |
-| `caveman` | The agent answers in short, plain sentences and keeps every technical detail | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) | Apache-2.0 |
-| `graphify` | Turns your code and docs into a knowledge graph the agent can query | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Apache-2.0 |
-| `muscle-memory` | The agent becomes a mentor: you write the code, it reviews it and gives hints | [alektrich/skills](https://github.com/alektrich/skills) | None stated |
+| Skill                            | What it does                                                                      | Source                                                              | License     |
+| -------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------- |
+| `prompt-enhancer`                | Rewrites a prompt the way an expert would ask it, without changing what you asked | [sammcj/agentic-coding](https://github.com/sammcj/agentic-coding)   | Apache-2.0  |
+| `verification-before-completion` | The agent runs the checks and reads their output before it says the work is done  | [obra/superpowers](https://github.com/obra/superpowers)             | MIT         |
+| `caveman`                        | The agent answers in short, plain sentences and keeps every technical detail      | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman)   | Apache-2.0  |
+| `graphify`                       | Turns your code and docs into a knowledge graph the agent can query               | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) | Apache-2.0  |
+| `muscle-memory`                  | The agent becomes a mentor: you write the code, it reviews it and gives hints     | [alektrich/skills](https://github.com/alektrich/skills)             | None stated |
 
 Each one was read in full, scripts included, and checked against the security audits on skills.sh. See [Essential skills](https://dmrstudio.gitbook.io/loadken/docs/guides/essential-skills).
 
 ## Agents
 
-| Agent | Status |
-| --- | --- |
-| Claude Code | Works |
-| Codex | Set up from its documentation, not tested yet |
+| Agent       | Status                                        |
+| ----------- | --------------------------------------------- |
+| Claude Code | Works                                         |
+| Codex       | Set up from its documentation, not tested yet |
 
 Loadken adds a `UserPromptSubmit` hook to `.claude/settings.local.json` or `.codex/hooks.json`, and leaves the rest of the file as it was.
 
@@ -109,12 +109,12 @@ All optional. Change them with `npx loadken@alpha`, or edit `loadken.json` in th
 }
 ```
 
-| Field | What it does |
-| --- | --- |
-| `ask` | Ask which suggested skills to use. With `false`, the agent chooses |
-| `sources` | Where suggestions come from: the repository, your computer, or skills.sh. With `["project"]`, a whole team gets the same ones |
-| `always` | Skills to use in every request, without asking |
-| `essentials` | Essential skills to offer before the suggestions |
+| Field        | What it does                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `ask`        | Ask which suggested skills to use. With `false`, the agent chooses                                                            |
+| `sources`    | Where suggestions come from: the repository, your computer, or skills.sh. With `["project"]`, a whole team gets the same ones |
+| `always`     | Skills to use in every request, without asking                                                                                |
+| `essentials` | Essential skills to offer before the suggestions                                                                              |
 
 Commit `loadken.json` to share it with your team. See [Configuration](https://dmrstudio.gitbook.io/loadken/docs/reference/configuration).
 
