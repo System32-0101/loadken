@@ -11,7 +11,17 @@ import {
   SOURCES,
   type Source,
   saveProjectConfig,
+  saveUserConfig,
 } from "./config.ts";
+import {
+  detectRunner,
+  ESSENTIALS,
+  type Essential,
+  install,
+  installCommand,
+  missing,
+  type Scope,
+} from "./essentials.ts";
 import { type Choice, choose, dim, link, mark, pick, printFact, printMarked } from "./ui.ts";
 
 const SOURCE_HINTS: Record<Source, string> = {
@@ -73,6 +83,88 @@ async function askAlways(cwd: string): Promise<string[] | null> {
   return chosen && [...current.filter((name) => !isOption(name)), ...chosen];
 }
 
+const installedNames = (cwd: string) => localSkills(cwd).map(({ id }) => id.replace("skill:", ""));
+
+/** Asks which essentials to offer. What a skill installs or sends is said before the question. */
+function askEssentials(options: readonly Essential[], initial: string[]) {
+  for (const { name, warning } of options) {
+    if (warning) console.log(`\n  ${dim(`${name}: ${warning}.`)}`);
+  }
+  return choose(
+    "Which essential skills should Loadken offer when they fit the request?",
+    options.map(({ name, description }) => ({ value: name, label: name, hint: description })),
+    initial.filter((name) => options.some((essential) => essential.name === name)),
+  );
+}
+
+async function installEssentials(cwd: string, essentials: Essential[], scope: Scope) {
+  for (const essential of essentials) {
+    const isInstalled = install(essential, scope, cwd);
+    await printMarked(
+      essential.name,
+      isInstalled
+        ? "installed"
+        : `not installed: run ${installCommand(essential, scope, detectRunner())}`,
+    );
+  }
+}
+
+/**
+ * First run: offers the essentials, for all the user's projects or for this one. When there are
+ * some already, from the user or from the repository, installs the ones this computer lacks.
+ */
+async function setUpEssentials(cwd: string) {
+  const personal = readUserConfig().essentials ?? [];
+  const shared = readProjectConfig(cwd).essentials ?? [];
+  if (personal.length || shared.length) {
+    const installed = installedNames(cwd);
+    const lacking: [Essential, Scope][] = [
+      ...missing(personal, installed).map((essential): [Essential, Scope] => [
+        essential,
+        "computer",
+      ]),
+      ...missing(shared, installed).map((essential): [Essential, Scope] => [essential, "project"]),
+    ];
+    if (!lacking.length) return;
+    const names = lacking.map(([{ name }]) => name).join(", ");
+    const answer = await pick(`Install the essential skills this computer lacks: ${names}?`, [
+      { value: "yes", label: "Install them" },
+      { value: "no", label: "Not now" },
+    ]);
+    console.log();
+    for (const [essential, scope] of answer === "yes" ? lacking : []) {
+      await installEssentials(cwd, [essential], scope);
+    }
+    return;
+  }
+
+  const high = ESSENTIALS.filter(({ priority }) => priority === "high").map(({ name }) => name);
+  const chosen = await askEssentials(ESSENTIALS, high);
+  if (!chosen?.length) return;
+  const scope = await pick<Scope>("Where should they go?", [
+    { value: "computer", label: "All your projects", hint: "installed on this computer" },
+    { value: "project", label: "This project", hint: "installed here and saved in loadken.json" },
+  ]);
+  if (!scope) return;
+  if (scope === "computer") saveUserConfig({ essentials: chosen });
+  else saveProjectConfig(cwd, { essentials: chosen });
+  console.log();
+  await installEssentials(cwd, missing(chosen, installedNames(cwd)), scope);
+}
+
+/** The project's essentials. The user's own list is edited in their home folder. */
+async function askProjectEssentials(cwd: string): Promise<string[] | null> {
+  const personal = readUserConfig().essentials ?? [];
+  const current = readProjectConfig(cwd).essentials ?? [];
+  const options = ESSENTIALS.filter(({ name }) => !personal.includes(name));
+  if (!options.length) return current;
+
+  const isOption = (name: string) => options.some((essential) => essential.name === name);
+  const chosen = await askEssentials(options, current);
+  // Keeps the names the catalog no longer has, as askAlways keeps a teammate's skills.
+  return chosen && [...current.filter((name) => !isOption(name)), ...chosen];
+}
+
 async function connectAgents(cwd: string, chosen: string[]) {
   console.log();
   for (const agent of AGENTS) {
@@ -103,6 +195,7 @@ async function setUp(cwd: string) {
     const isSame = use.ask === config.ask && String(use.sources) === String(config.sources);
     if (!isSame) saveProjectConfig(cwd, use);
   }
+  if (agents.length) await setUpEssentials(cwd);
   await connectAgents(cwd, agents);
 }
 
@@ -133,8 +226,12 @@ async function manage(cwd: string) {
   if (change === "settings") {
     const use = await askUse(config);
     const projectAlways = use && (await askAlways(cwd));
-    if (!use || !projectAlways) return nothingChanged();
-    saveProjectConfig(cwd, { ...use, always: projectAlways });
+    const projectEssentials = projectAlways && (await askProjectEssentials(cwd));
+    if (!use || !projectAlways || !projectEssentials) return nothingChanged();
+    saveProjectConfig(cwd, { ...use, always: projectAlways, essentials: projectEssentials });
+    const lacking = missing(projectEssentials, installedNames(cwd));
+    if (lacking.length) console.log();
+    await installEssentials(cwd, lacking, "project");
     return console.log("\n  Saved in loadken.json. It applies from your next prompt.\n");
   }
   console.log();
@@ -142,6 +239,12 @@ async function manage(cwd: string) {
 
 /** Sets Loadken up in the project at `cwd`, or manages it there. Given agents are not asked for. */
 export async function init(cwd: string, given?: string[]) {
+  // The hooks run a copy of this file, which has to be the bundle: the source imports others.
+  if (/\.[cm]?tsx?$/.test(process.argv[1] ?? "")) {
+    throw new Error(
+      "Run the built Loadken to set it up: pnpm build, then node packages/cli/dist/main.js",
+    );
+  }
   const unknown = given?.find((id) => !AGENTS.some((agent) => agent.id === id));
   if (unknown !== undefined) {
     throw new Error(

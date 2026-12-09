@@ -44,7 +44,9 @@ export function renameKynterConfig(cwd: string): string[] {
     });
 }
 
-export const readUserConfig = () => read(join(homedir(), ".loadken.json"));
+const userFile = () => join(homedir(), ".loadken.json");
+
+export const readUserConfig = () => read(userFile());
 export const readProjectConfig = (cwd: string) => read(projectFile(cwd));
 export const hasProjectConfig = (cwd: string) => existsSync(projectFile(cwd));
 
@@ -68,7 +70,13 @@ export function loadConfig(cwd: string): Config {
   };
 }
 
-export function saveProjectConfig(cwd: string, changes: Partial<Config>) {
-  const config = { ...readProjectConfig(cwd), ...changes };
-  writeFileSync(projectFile(cwd), `${JSON.stringify(config, null, 2)}\n`);
+function save(path: string, changes: Partial<Config>) {
+  const config = { ...read(path), ...changes };
+  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
 }
+
+export const saveProjectConfig = (cwd: string, changes: Partial<Config>) =>
+  save(projectFile(cwd), changes);
+
+/** Settings for all the user's projects, in their home folder. */
+export const saveUserConfig = (changes: Partial<Config>) => save(userFile(), changes);

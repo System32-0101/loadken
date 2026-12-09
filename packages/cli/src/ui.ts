@@ -36,7 +36,7 @@ export async function printMarked(text: string, rest = "") {
 
 /** Prints a fact with its name aligned in a column. */
 export const printFact = (name: string, value: string) =>
-  console.log(`  ${dim(name.padEnd(8))} ${value}`);
+  console.log(`  ${dim(name.padEnd(10))} ${value}`);
 
 export interface Choice<T extends string = string> {
   value: T;

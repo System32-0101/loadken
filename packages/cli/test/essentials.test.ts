@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig } from "../src/config.ts";
-import { ESSENTIALS, installCommand } from "../src/essentials.ts";
+import { detectRunner, ESSENTIALS, installCommand, missing } from "../src/essentials.ts";
 
 test("each essential is one skill from a GitHub repository, listed once", () => {
   const names = ESSENTIALS.map(({ name }) => name);
@@ -21,6 +21,22 @@ test("installs one skill, for the project or for the whole computer", () => {
     "npx --yes skills add obra/superpowers --skill verification-before-completion --yes",
   );
   expect(installCommand(skill, "computer")).toEndWith(" --yes --global");
+});
+
+test("installs with the runner that started Loadken, npx when it is unknown", () => {
+  expect(detectRunner("pnpm/10.33.0 npm/? node/v22.12.0 win32 x64")).toBe("pnpm dlx");
+  expect(detectRunner("bun/1.3.3 npm/? node/v24.3.0 win32 x64")).toBe("bunx");
+  expect(detectRunner("npm/10.9.0 node/v22.12.0 win32 x64 workspaces/false")).toBe("npx --yes");
+  expect(detectRunner("")).toBe("npx --yes");
+  const skill = { source: "JuliusBrussee/caveman", name: "caveman" };
+  expect(installCommand(skill, "computer", "pnpm dlx")).toBe(
+    "pnpm dlx skills add JuliusBrussee/caveman --skill caveman --yes --global",
+  );
+});
+
+test("installs only the chosen essentials this computer lacks", () => {
+  const lacking = missing(["graphify", "caveman", "unknown"], ["caveman"]);
+  expect(lacking.map(({ name }) => name)).toEqual(["graphify"]);
 });
 
 let dir: string;

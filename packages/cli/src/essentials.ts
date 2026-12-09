@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+
 /** How much an essential skill is worth to most people: init checks the high ones. */
 export type Priority = "high" | "medium" | "project" | "optional";
 
@@ -55,9 +57,33 @@ export const ESSENTIALS: readonly Essential[] = [
   },
 ];
 
+export type Scope = "project" | "computer";
+
+/** The essentials with these names that are not installed yet, in catalog order. */
+export const missing = (names: string[], installed: string[]) =>
+  ESSENTIALS.filter(({ name }) => names.includes(name) && !installed.includes(name));
+
+/** How a package runner starts a command it downloads. */
+export type Runner = "npx --yes" | "pnpm dlx" | "bunx";
+
+/** The runner that started Loadken, read from what npx, pnpm dlx and bunx set. npx otherwise. */
+export function detectRunner(userAgent = process.env.npm_config_user_agent ?? ""): Runner {
+  if (userAgent.startsWith("pnpm/")) return "pnpm dlx";
+  if (userAgent.startsWith("bun/")) return "bunx";
+  return "npx --yes";
+}
+
+/** Installs an essential with the skills CLI, through the user's runner. False when it fails. */
+export function install(essential: Essential, scope: Scope, cwd: string): boolean {
+  const command = installCommand(essential, scope, detectRunner());
+  const run = spawnSync(command, { cwd, shell: true, stdio: "ignore" });
+  return run.status === 0;
+}
+
 /** The command that installs a skill from skills.sh, for this project or for the whole computer. */
 export const installCommand = (
   { source, name }: Pick<Essential, "source" | "name">,
-  scope: "project" | "computer" = "project",
+  scope: Scope = "project",
+  runner: Runner = "npx --yes",
 ) =>
-  `npx --yes skills add ${source} --skill ${name} --yes${scope === "computer" ? " --global" : ""}`;
+  `${runner} skills add ${source} --skill ${name} --yes${scope === "computer" ? " --global" : ""}`;
