@@ -71,7 +71,8 @@ export const intents = {
     sell selling pricing visitor* visitante* tagline* redes+sociales social+media convence*
     subject+line* asunto* precios converts black+friday promo* oferta* registrarse texto
     wording announce* anunci* ads anuncio* linkedin twitter audience audiencia persuad*
-    tono tone`,
+    tono tone blog+post* post+nuevo nuevo+post new+post post+about post+sobre entrada*+de+blog
+    entrada*+del+blog articulo*+de+blog article+about articulo+sobre redacta* copywriting`,
   performance: `
     slow* lent* fast* rapid* speed* velocidad performance rendimiento perf optimi* tarda* memory memoria
     leak* cache* bundle* lag lags laggy tirones heavy pesa pesad* timeout* latenc* lighthouse lcp cpu
