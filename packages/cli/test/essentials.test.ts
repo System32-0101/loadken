@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig } from "../src/config.ts";
+import { pathToFileURL } from "node:url";
+import type { Config } from "../src/config.ts";
 import { detectRunner, ESSENTIALS, installCommand, missing } from "../src/essentials.ts";
 
 test("each essential is one skill from a GitHub repository, listed once", () => {
@@ -48,29 +49,43 @@ test("installs only the chosen essentials this computer lacks", () => {
 });
 
 let dir: string;
-const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
 
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "loadken-essentials-"));
-  process.env.HOME = process.env.USERPROFILE = join(dir, "home");
 });
 
 afterAll(async () => {
-  Object.assign(process.env, saved);
   await rm(dir, { recursive: true, force: true });
 });
 
+const config = pathToFileURL(join(import.meta.dir, "../src/config.ts")).href;
+
+/**
+ * Loads the settings in a process of its own, with a home folder of its own: on Linux,
+ * os.homedir() ignores changes to HOME made in the running process.
+ */
+function loadConfigAt(cwd: string, home: string): Config {
+  const script = `import { loadConfig } from ${JSON.stringify(config)};
+console.log(JSON.stringify(loadConfig(${JSON.stringify(cwd)})));`;
+  const run = Bun.spawnSync([process.execPath, "-e", script], {
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  });
+  if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+  return JSON.parse(run.stdout.toString());
+}
+
 test("the user's essentials and the project's both count, and always wins", async () => {
+  const home = join(dir, "home");
   const project = join(dir, "project");
-  await Bun.write(join(dir, "home/.loadken.json"), '{ "essentials": ["caveman", "graphify"] }');
+  await Bun.write(join(home, ".loadken.json"), '{ "essentials": ["caveman", "graphify"] }');
   await Bun.write(
     join(project, "loadken.json"),
     '{ "essentials": ["graphify", "prompt-enhancer"], "always": ["caveman"] }',
   );
 
-  expect(loadConfig(project)).toMatchObject({
+  expect(loadConfigAt(project, home)).toMatchObject({
     always: ["caveman"],
     essentials: ["graphify", "prompt-enhancer"],
   });
-  expect(loadConfig(dir).essentials).toEqual(["caveman", "graphify"]);
+  expect(loadConfigAt(dir, home).essentials).toEqual(["caveman", "graphify"]);
 });
