@@ -43,13 +43,20 @@ export const keywordSelector: Selector = ({ prompt, catalog }) => {
 
 export const loadkenSelector: Selector = ({ prompt, projectDir, catalog }) => {
   const profile = profileProject(projectDir);
-  const selected = shortlist(prompt, profile, catalog);
+  const { suggested, excluded } = shortlist(prompt, profile, catalog);
+  const installed = (resource: (typeof catalog)[number]) => ({
+    ...resource,
+    // Agents get absolute paths, which Read needs: as long as a typical one, the same on every run.
+    path: `/home/user/projects/app/.claude/skills/${resource.id.replace("skill:", "")}/SKILL.md`,
+    scope: "project" as const,
+  });
   return {
-    ids: selected.map(({ id }) => id),
+    ids: suggested.map(({ id }) => id),
     text: recommend({
       read: { technologies: [...projectTechnologies(profile)], ...describeRequest(prompt) },
       always: [],
-      suggested: selected.map((resource) => ({ ...resource, path: resource.id, scope: "project" })),
+      suggested: suggested.map(installed),
+      excluded: excluded.map(installed),
       ask: true,
     }),
   };

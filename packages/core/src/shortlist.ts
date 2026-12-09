@@ -49,16 +49,32 @@ function taskFirst(found: Partial<Record<Intent, number>>): [Intent, number][] {
   ]);
 }
 
-/** Resources that fit the project, the most likely to help with the prompt first. */
+/**
+ * Share of the best score a resource needs to be listed. A short list works better: with one clear
+ * skill the agent reads it, with many it explores the code instead (eval/agent.ts).
+ */
+const CUT = 0.5;
+
+export interface Shortlist<T> {
+  /** Resources that fit the project, the most likely to help with the prompt first. */
+  suggested: T[];
+  /** Resources the prompt asks for, but made for an alternative to what the project uses. */
+  excluded: T[];
+}
+
+/**
+ * Resources worth offering for a prompt, and those it asks for that are made for another stack.
+ */
 export function shortlist<T extends Resource>(
   prompt: string,
   profile: ProjectProfile,
   resources: readonly T[],
   limit = 8,
-): T[] {
+): Shortlist<T> {
   const project = projectTechnologies(profile);
   const available = new Set([...project, ...technologiesIn(prompt)]);
   const intents = taskFirst(classifyIntents(prompt));
+  const tasks = intents.map(([id]) => id).filter(isTask);
   const promptWords = words(prompt);
   const sameIntent = (text: string, only: (intent: Intent) => boolean = () => true) => {
     const about = focus(text);
@@ -78,20 +94,23 @@ export function shortlist<T extends Resource>(
       ? named
       : stackOf(resource.description).filter((id) => !BROAD.includes(slotOf(id) ?? ""));
     // Made for an alternative to something the project uses: Jest when it uses Vitest.
-    const competes = specific.some(
+    const rivals = specific.filter(
       (id) =>
         !available.has(id) &&
         [...project].some((used) => slotOf(used) === slotOf(id)) &&
         !specific.some((other) => available.has(other) && slotOf(other) === slotOf(id)),
     );
+    const competes = rivals.length
+      ? rivals.some((id) => !BROAD.includes(slotOf(id) ?? ""))
+        ? ("narrow" as const)
+        : ("broad" as const)
+      : false;
+    // A name pairs what it is for: Next.js on Cloudflare needs both.
+    const covered = named.length
+      ? named.every((id) => available.has(id))
+      : specific.some((id) => available.has(id));
     // A new project has no stack to compare with.
-    if (
-      project.size &&
-      specific.length &&
-      (competes || !specific.some((id) => available.has(id)))
-    ) {
-      return { resource, score: 0 };
-    }
+    const fits = !project.size || !specific.length || (!competes && covered);
     // Made for something the project uses, even something with no alternatives, like Tailwind.
     const inStack = technologiesIn(kind === "docs" ? name : text).some((id) => available.has(id));
 
@@ -100,19 +119,40 @@ export function shortlist<T extends Resource>(
     const sharedIntent = (only?: (intent: Intent) => boolean) =>
       sameIntent(name, only) + (kind === "docs" ? 0 : sameIntent(resource.description, only));
     const intent = sharedIntent();
+    // The task of the prompt it helps with most: in "audit the SEO and write a post", SEO or writing.
+    const lead = tasks
+      .map((task) => [task, sharedIntent((id) => id === task)] as const)
+      .filter(([, weight]) => weight > 0)
+      .sort((a, b) => b[1] - a[1])[0]?.[0];
     // One shared word says little in a short prompt: "dark mode" is not about every other mode.
     const sameWords = words(text).intersection(promptWords).size / Math.max(promptWords.size, 4);
     // Made for this stack: worth offering for any task, even when its intent was missed.
     const stack = inStack && intents.length ? 0.2 : 0;
     // Sharing only the area says little: "frontend" alone fits every frontend skill there is.
-    if (!inStack && !sameWords && !sharedIntent(isTask)) return { resource, score: 0 };
-    return { resource, score: intent + sameWords + stack };
+    if (!inStack && !sameWords && !sharedIntent(isTask))
+      return { resource, fits, competes, lead, score: 0 };
+    return { resource, fits, competes, lead, score: intent + sameWords + stack };
   });
 
-  const best = Math.max(...scored.map(({ score }) => score));
-  return scored
-    .filter(({ score }) => score > 0 && score >= best * 0.5)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit)
-    .map(({ resource }) => resource);
+  const fitting = scored.filter(({ fits }) => fits);
+  const best = Math.max(...(fitting.length ? fitting : scored).map(({ score }) => score));
+  const listed = (keep: (item: (typeof scored)[number]) => boolean, cut: number) =>
+    scored
+      .filter((item) => keep(item) && item.score > 0 && item.score >= best * cut)
+      .sort((a, b) => b.score - a.score);
+  const suggested = listed(({ fits }) => fits, CUT);
+  // The best for each task first, so a request with two tasks gets help with both near the top.
+  const leaders = suggested.filter(
+    (item, index) => item.lead && suggested.findIndex(({ lead }) => lead === item.lead) === index,
+  );
+  return {
+    suggested: [...leaders, ...suggested.filter((item) => !leaders.includes(item))]
+      .slice(0, limit)
+      .map(({ resource }) => resource),
+    // Worth a warning only when the agent could take it for the right one: Jest for Vitest.
+    // Never for a language or a cloud: a repository can hold more than one.
+    excluded: listed(({ competes, lead }) => competes === "narrow" && Boolean(lead), 0.5)
+      .slice(0, 3)
+      .map(({ resource }) => resource),
+  };
 }

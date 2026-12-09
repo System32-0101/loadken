@@ -15,7 +15,7 @@ const resources = [
   { id: "skill:cli-design", description: "Design command-line flags, help and error messages" },
   { id: "docs:commander", description: "Commander documentation" },
 ];
-const ids = (prompt: string) => shortlist(prompt, next, resources).map(({ id }) => id);
+const ids = (prompt: string) => shortlist(prompt, next, resources).suggested.map(({ id }) => id);
 
 test("the task comes first, and the area it happens in does not bring every skill for it", () => {
   const selected = ids("Write a test for the header menu");
@@ -46,7 +46,8 @@ const realLike = [
   },
   { id: "skill:readme", description: "Use when the user says that it works and wants a README" },
 ];
-const picks = (prompt: string) => shortlist(prompt, vitestProject, realLike).map(({ id }) => id);
+const picks = (prompt: string) =>
+  shortlist(prompt, vitestProject, realLike).suggested.map(({ id }) => id);
 
 test("leaves out skills for an alternative to what the project uses, or another language", () => {
   expect(picks("Write tests for the cart")).toEqual(["skill:vitest"]);
@@ -59,4 +60,39 @@ test("languages a description also covers do not leave a skill out", () => {
 
 test("common words say nothing about which skill fits", () => {
   expect(picks("Thanks, that works")).toEqual([]);
+});
+
+test("warns about a skill for an alternative only when it is about the request", () => {
+  const warned = (prompt: string) =>
+    shortlist(prompt, vitestProject, realLike).excluded.map(({ id }) => id);
+  expect(warned("Write tests for the cart")).toEqual(["skill:javascript-typescript-jest"]);
+  expect(warned("Add dark mode")).toEqual([]);
+});
+
+test("never warns about another language: a repository can hold more than one", () => {
+  const { excluded } = shortlist("Fix the security issues", vitestProject, realLike);
+  expect(excluded.map(({ id }) => id)).not.toContain("skill:golang-security");
+});
+
+test("a Python API next to a web app keeps its Python skills", () => {
+  const mixed: ProjectProfile = { ...vitestProject, signals: ["python"] };
+  const api = [{ id: "skill:fastapi-expert", description: "Build APIs with FastAPI and Pydantic" }];
+  const { suggested } = shortlist("Add an endpoint that lists the orders", mixed, api);
+  expect(suggested.map(({ id }) => id)).toEqual(["skill:fastapi-expert"]);
+});
+
+test("puts the best skill for each task of the request near the top", () => {
+  const writing = [
+    { id: "skill:seo-audit", description: "Audit SEO: meta tags, sitemap, ranking" },
+    { id: "skill:copywriting", description: "Write page copy, headlines and blog posts" },
+    { id: "skill:email-marketing", description: "Plan email marketing and newsletter copy" },
+    { id: "skill:marketing-mindset", description: "A marketer's mindset for campaigns and copy" },
+  ];
+  const { suggested } = shortlist("Improve the SEO and write a new blog post", next, writing);
+  expect(
+    suggested
+      .slice(0, 2)
+      .map(({ id }) => id)
+      .sort(),
+  ).toEqual(["skill:copywriting", "skill:seo-audit"]);
 });

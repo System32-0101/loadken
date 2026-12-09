@@ -8,6 +8,8 @@ interface Recommendation {
   read?: { technologies: string[]; tasks: string[]; areas: string[] };
   always: LocalSkill[];
   suggested: LocalSkill[];
+  /** Skills the request asks for, but made for an alternative to what the project uses. */
+  excluded?: LocalSkill[];
   ask: boolean;
   /** Command that finds skills to install. */
   search?: string | undefined;
@@ -65,15 +67,30 @@ const list = (skills: LocalSkill[]) =>
       `- ${id.replace("skill:", "")}: ${shorten(description)} (${path})`,
   );
 
+const unfit = (skills: LocalSkill[]) =>
+  skills.length
+    ? [
+        `Loadken: ${and(names(skills))} ${skills.length > 1 ? "seem" : "seems"} made for an alternative to what this project uses, so probably not for this request. Use ${skills.length > 1 ? "them" : "it"} only if the request or the code shows otherwise.`,
+      ]
+    : [];
+
 /** The text the agent receives. Empty when there is nothing to say. */
-export function recommend({ read, always, suggested, ask, search }: Recommendation): string {
+export function recommend({
+  read,
+  always,
+  suggested,
+  excluded = [],
+  ask,
+  search,
+}: Recommendation): string {
   const asks = (suggested.length > 0 && ask) || Boolean(search);
-  const says = always.length > 0 || suggested.length > 0 || Boolean(search);
+  const says = always.length > 0 || suggested.length > 0 || excluded.length > 0 || Boolean(search);
   const frame = read && says ? framing(read) : "";
   return [
     ...(frame ? [frame] : []),
     ...(always.length ? [ALWAYS, ...list(always)] : []),
     ...(suggested.length ? [SUGGESTED, ...list(suggested), ask ? ASK : CHOOSE] : []),
+    ...unfit(excluded),
     ...(search ? [...(suggested.length ? [] : [NONE]), discover(search)] : []),
     ...(asks ? [LABEL] : []),
   ].join("\n");
@@ -88,7 +105,7 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
   const { tasks, areas } = describeRequest(prompt);
   const isTask = tasks.length + areas.length > 0;
   const always = skills.filter(isAlways);
-  const suggested = shortlist(
+  const { suggested, excluded } = shortlist(
     prompt,
     profile,
     skills.filter(
@@ -103,6 +120,7 @@ export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
     read: { technologies: [...projectTechnologies(profile)], tasks, areas },
     always,
     suggested,
+    excluded,
     ask: config.ask,
     search:
       config.sources.includes("skills.sh") && isTask
