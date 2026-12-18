@@ -5,6 +5,7 @@ import pkg from "../package.json" with { type: "json" };
 import { hook } from "./hook.ts";
 import { init } from "./init.ts";
 import { search } from "./search.ts";
+import { checkForUpdate } from "./update.ts";
 
 const HELP = `Usage: loadken [command] [options]
 
@@ -35,6 +36,8 @@ async function main() {
   else if (!command) await init(process.cwd(), values.agents?.split(",").filter(Boolean));
   else if (command === "hook") process.stdout.write(hook(JSON.parse(readFileSync(0, "utf8"))));
   else if (command === "search") console.log(await search(rest.join(" "), process.cwd()));
+  // Started by the hook in the background, once a day: not for people to run.
+  else if (command === "update-check") await checkForUpdate();
   else throw new Error(`Unknown command: ${command}`);
 }
 

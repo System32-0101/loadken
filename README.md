@@ -103,7 +103,7 @@ Each one was read in full, scripts included, and checked against the security au
 | Claude Code | Works                                         |
 | Codex       | Set up from its documentation, not tested yet |
 
-Loadken adds a `UserPromptSubmit` hook to `.claude/settings.local.json` or `.codex/hooks.json`, and leaves the rest of the file as it was. Cursor and other MCP clients are on the [Roadmap](https://dmrstudio.gitbook.io/loadken/docs/changelog/roadmap).
+Loadken adds a `UserPromptSubmit` hook and a `SessionStart` hook to `.claude/settings.local.json` or `.codex/hooks.json`, and leaves the rest of the file as it was. Cursor and other MCP clients are on the [Roadmap](https://dmrstudio.gitbook.io/loadken/docs/changelog/roadmap).
 
 ## Settings
 
@@ -122,7 +122,7 @@ All optional. Change them with `npx loadken@alpha`, or edit `loadken.json` in th
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `ask`        | Ask which suggested skills to use. With `false`, the agent chooses                                                            |
 | `sources`    | Where suggestions come from: the repository, your computer, or skills.sh. With `["project"]`, a whole team gets the same ones |
-| `always`     | Skills to use in every request, without asking                                                                                |
+| `always`     | Skills to use in every request, without asking: their instructions open each session                                          |
 | `essentials` | Essential skills to offer before the suggestions                                                                              |
 
 Commit `loadken.json` to share it with your team. See [Configuration](https://dmrstudio.gitbook.io/loadken/docs/reference/configuration).

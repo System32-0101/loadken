@@ -1,6 +1,15 @@
 import { profileProject, projectTechnologies } from "@loadken/core";
 import { localSkills } from "@loadken/providers";
-import { AGENTS, connect, isConnected, isDetected, runsKynter } from "./agents.ts";
+import pkg from "../package.json" with { type: "json" };
+import {
+  AGENTS,
+  connect,
+  isConnected,
+  isDetected,
+  lacksSessionStart,
+  refreshInstalled,
+  runsKynter,
+} from "./agents.ts";
 import {
   type Config,
   hasProjectConfig,
@@ -152,6 +161,27 @@ async function setUpEssentials(cwd: string) {
   await installEssentials(cwd, missing(chosen, installedNames(cwd)), scope);
 }
 
+/**
+ * First run: the skills to use in every request, for all the user's projects or for this one.
+ * Skipped when there are some already, from the user or from the repository.
+ */
+async function setUpAlways(cwd: string) {
+  if (loadConfig(cwd).always.length) return;
+  const options: Choice[] = installedNames(cwd)
+    .sort()
+    .map((name) => ({ value: name, label: name }));
+  if (!options.length) return;
+  console.log(`\n  ${dim("Their instructions go into every session, so each one costs context.")}`);
+  const chosen = await choose("Which skills should it always use, without asking?", options, []);
+  if (!chosen?.length) return;
+  const scope = await pick<Scope>("Where should they apply?", [
+    { value: "computer", label: "All your projects", hint: "saved in your home folder" },
+    { value: "project", label: "This project", hint: "saved in loadken.json" },
+  ]);
+  if (scope === "computer") saveUserConfig({ always: chosen });
+  else if (scope === "project") saveProjectConfig(cwd, { always: chosen });
+}
+
 /** The project's essentials. The user's own list is edited in their home folder. */
 async function askProjectEssentials(cwd: string): Promise<string[] | null> {
   const personal = readUserConfig().essentials ?? [];
@@ -195,7 +225,10 @@ async function setUp(cwd: string) {
     const isSame = use.ask === config.ask && String(use.sources) === String(config.sources);
     if (!isSame) saveProjectConfig(cwd, use);
   }
-  if (agents.length) await setUpEssentials(cwd);
+  if (agents.length) {
+    await setUpEssentials(cwd);
+    await setUpAlways(cwd);
+  }
   await connectAgents(cwd, agents);
 }
 
@@ -210,7 +243,11 @@ async function manage(cwd: string) {
   printFact("Agents", agents.join("  "));
   printFact("Choice", ask ? "asks which skills to use" : "the agent chooses");
   printFact("Sources", sources.join(", ") || "none");
-  printFact("Always", always.join(", ") || "none");
+  const installed = installedNames(cwd);
+  const alwaysSaid = always.map((name) =>
+    installed.includes(name) ? name : dim(`${name} (not installed)`),
+  );
+  printFact("Always", alwaysSaid.join(", ") || "none");
   printFact("Essentials", essentials.join(", ") || "none");
   if (!process.stdin.isTTY) return;
 
@@ -259,6 +296,12 @@ export async function init(cwd: string, given?: string[]) {
       return agent.hooks;
     }),
   ];
+  const isRefreshed = refreshInstalled();
+  // Hooks from before 0.1.0-alpha.7 only answer prompts: they also have to open each session.
+  const updated = AGENTS.filter((agent) => lacksSessionStart(cwd, agent)).map((agent) => {
+    connect(cwd, agent, true);
+    return agent.hooks;
+  });
   const isSetUp = AGENTS.some((agent) => isConnected(cwd, agent));
   if (!given && !isSetUp && !process.stdin.isTTY) {
     throw new Error("Choose the agents with --agents: there is no terminal to ask in");
@@ -273,6 +316,10 @@ export async function init(cwd: string, given?: string[]) {
   printFact("Project", technologies.join(", ") || "no known technologies yet");
   printFact("Skills", `${localSkills(cwd).length} installed`);
   if (renamed.length) printFact("Kynter", `is now Loadken in ${renamed.map(dim).join(", ")}`);
+  if (isRefreshed) printFact("Version", `${pkg.version}, now the one your agents run`);
+  if (updated.length) {
+    printFact("Updated", `now also opens each session in ${updated.map(dim).join(", ")}`);
+  }
 
   if (given) await connectAgents(cwd, given);
   else if (isSetUp) await manage(cwd);

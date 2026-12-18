@@ -40,8 +40,14 @@ interface HookGroup {
 }
 
 interface Settings {
-  hooks?: { UserPromptSubmit?: HookGroup[]; [event: string]: HookGroup[] | undefined };
+  hooks?: { [event: string]: HookGroup[] | undefined };
 }
+
+/**
+ * The events Loadken answers: each prompt, to recommend skills, and the start of each session
+ * (after a /clear or a compaction too), to bring the skills the user always wants.
+ */
+const EVENTS = ["UserPromptSubmit", "SessionStart"] as const;
 
 const runs =
   (pattern: RegExp) =>
@@ -66,10 +72,25 @@ function readSettings(path: string): Settings {
  */
 function install(): string {
   const running = realpathSync(process.argv[1] ?? "");
-  const installed = join(homedir(), ".loadken", "loadken.mjs");
+  const installed = installedPath();
   mkdirSync(dirname(installed), { recursive: true });
   if (running !== installed) copyFileSync(running, installed);
   return installed.replaceAll("\\", "/");
+}
+
+const installedPath = () => join(homedir(), ".loadken", "loadken.mjs");
+
+/**
+ * Replaces the copy the hooks run with this one, when they differ. Every project's hooks run the
+ * same copy, so running Loadken in any project updates them all. True when it changed.
+ */
+export function refreshInstalled(): boolean {
+  const running = realpathSync(process.argv[1] ?? "");
+  const installed = installedPath();
+  if (!existsSync(installed) || running === realpathSync(installed)) return false;
+  if (readFileSync(running).equals(readFileSync(installed))) return false;
+  copyFileSync(running, installed);
+  return true;
 }
 
 /** Whether the agent seems to be in use, in the project or on the computer. */
@@ -83,21 +104,33 @@ export const isConnected = (cwd: string, { hooks }: Agent) =>
 export const runsKynter = (cwd: string, { hooks }: Agent) =>
   readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false;
 
+/** Connected before 0.1.0-alpha.7, when Loadken did not answer the start of a session yet. */
+export const lacksSessionStart = (cwd: string, agent: Agent) =>
+  isConnected(cwd, agent) &&
+  !(readSettings(join(cwd, agent.hooks)).hooks?.SessionStart?.some(isLoadken) ?? false);
+
 /**
- * Adds or removes Loadken's hook and leaves the rest of the agent's settings as they were.
+ * Adds or removes Loadken's hooks and leaves the rest of the agent's settings as they were.
  * A hook left by Kynter goes either way.
  */
 export function connect(cwd: string, agent: Agent, enabled: boolean) {
   const path = join(cwd, agent.hooks);
   const settings = readSettings(path);
-  const groups = settings.hooks?.UserPromptSubmit ?? [];
-  const others = groups.filter((group) => !isLoadken(group) && !isKynter(group));
-  if (!enabled && others.length === groups.length) return;
+  const others = (event: string) =>
+    (settings.hooks?.[event] ?? []).filter((group) => !isLoadken(group) && !isKynter(group));
+  const hasOurs = EVENTS.some(
+    (event) => others(event).length !== (settings.hooks?.[event] ?? []).length,
+  );
+  if (!enabled && !hasOurs) return;
 
-  const added = enabled
+  const ours = enabled
     ? [{ hooks: [{ type: "command", command: `node "${install()}" hook`, timeout: 5 }] }]
     : [];
-  settings.hooks = { ...settings.hooks, UserPromptSubmit: [...others, ...added] };
+  const hooks = { ...settings.hooks };
+  for (const event of EVENTS) {
+    if (enabled || hooks[event]) hooks[event] = [...others(event), ...ours];
+  }
+  settings.hooks = hooks;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
 }

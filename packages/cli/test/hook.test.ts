@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { recommend } from "../src/hook.ts";
+import { recommend, session } from "../src/hook.ts";
 
 const skill = (name: string, description = `Helps with ${name}`) => ({
   id: `skill:${name}`,
@@ -14,8 +14,47 @@ test("lists each skill with what it does and where its file is", () => {
     "Loadken: installed skills that fit this project and request.",
     "- vitest: Helps with vitest (.claude/skills/vitest/SKILL.md)",
     "- tdd: Helps with tdd (.claude/skills/tdd/SKILL.md)",
-    "If one of them would help with this request, read its file before you start. Ignore the rest.",
+    "If one of the essential or suggested skills would help with this request, read its file before you start. Ignore the others.",
   ]);
+});
+
+test("always-on skills are already chosen: the question is only about the others", () => {
+  const text = recommend({
+    always: [skill("caveman")],
+    suggested: [skill("vitest")],
+    ask: true,
+  });
+  expect(text).toContain("They are already chosen, so don't ask about them");
+  expect(text).not.toContain("unless you already did");
+  expect(text).toContain("If any of the essential or suggested skills would help");
+});
+
+test("a session opens with the always-on skills' instructions, in the user's order", () => {
+  const text = session([
+    { name: "caveman", path: "/c/SKILL.md", text: "Talk short." },
+    { name: "prompt-enhancer", path: "/p/SKILL.md", text: "Rewrite the prompt." },
+  ]);
+  expect(text.split("\n")).toEqual([
+    "Loadken: the user wants these skills in every request of this session. They are already chosen, so don't ask about them: follow their instructions from the first prompt on.",
+    '<skill name="caveman" path="/c/SKILL.md">',
+    "Talk short.",
+    "</skill>",
+    '<skill name="prompt-enhancer" path="/p/SKILL.md">',
+    "Rewrite the prompt.",
+    "</skill>",
+  ]);
+  expect(session([])).toBe("");
+});
+
+test("skills too long for the agent's limit are listed by path, to read", () => {
+  const text = session([
+    { name: "short", path: "/s/SKILL.md", text: "Be brief." },
+    { name: "huge", path: "/h/SKILL.md", text: "x".repeat(20_000) },
+  ]);
+  expect(text.length).toBeLessThan(10_000);
+  expect(text).toContain("Be brief.");
+  expect(text).toContain("too long to include here");
+  expect(text).toContain("- huge (/h/SKILL.md)");
 });
 
 test("offers the essentials before the suggested skills, with one question for all", () => {

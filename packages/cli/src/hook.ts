@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describeRequest, profileProject, projectTechnologies, shortlist } from "@loadken/core";
 import { type LocalSkill, localSkills } from "@loadken/providers";
 import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
+import { newerVersion, updateNotice } from "./update.ts";
 
 interface Recommendation {
   /** What Loadken read: the project's technologies, and what the request asks to do and where. */
@@ -18,7 +20,7 @@ interface Recommendation {
 }
 
 const ALWAYS =
-  "Loadken: the user always wants these skills. Read their files now, unless you already did in this conversation.";
+  "Loadken: the user wants these skills in every request. They are already chosen, so don't ask about them: follow their instructions in this answer. Loadken added them at the start of the session; if they are not in your context, read their files now, before anything else.";
 
 const ESSENTIAL =
   "Loadken: essential skills the user chose for any project. When one fits this request, put it first.";
@@ -28,12 +30,21 @@ const SUGGESTED = "Loadken: installed skills that fit this project and request."
 const NONE = "Loadken: no installed skill fits this request.";
 
 const CHOOSE =
-  "If one of them would help with this request, read its file before you start. Ignore the rest.";
+  "If one of the essential or suggested skills would help with this request, read its file before you start. Ignore the others.";
 
 const SITE = "loadken.dmrstudio.dev";
 
 const ASK =
-  "If any of them would help with this request, your first step is to ask the user which ones to use, before you explore or change anything: one multiple-choice question, up to 4 options, the most useful first and marked as recommended, each saying in plain words what it adds. Then read the files of the chosen ones and do the task. Don't ask again about skills the user already chose or declined.";
+  "If any of the essential or suggested skills would help with this request, your first step is to ask the user which ones to use, before you explore or change anything: one multiple-choice question, up to 4 options, the most useful first and marked as recommended, each saying in plain words what it adds. Then read the files of the chosen ones and do the task. Don't ask again about skills the user already chose or declined.";
+
+const SESSION =
+  "Loadken: the user wants these skills in every request of this session. They are already chosen, so don't ask about them: follow their instructions from the first prompt on.";
+
+const TOO_LONG =
+  "Loadken: these skills are also always on, but too long to include here. Read their files now, before you answer:";
+
+/** Claude Code cuts a hook's text at 10,000 characters and keeps the rest in a file nobody reads. */
+const SESSION_BUDGET = 9500;
 
 const discover = (search: string) =>
   `If this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic, and use this instead of the find-skills skill: it also checks security audits.`;
@@ -108,8 +119,82 @@ export function recommend({
   ].join("\n");
 }
 
-/** Answers the UserPromptSubmit hook of Claude Code and Codex. */
-export function hook({ prompt, cwd }: { prompt: string; cwd: string }): string {
+/** A SKILL.md without its frontmatter. */
+const body = (path: string) =>
+  readFileSync(path, "utf8")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")
+    .trim();
+
+/**
+ * The text that opens each session: the instructions of the skills the user always wants, so the
+ * agent has them without having to read anything. The ones that do not fit are listed by path.
+ */
+export function session(always: { name: string; path: string; text: string }[]): string {
+  if (!always.length) return "";
+  const included: string[] = [];
+  const left: string[] = [];
+  let used = SESSION.length + TOO_LONG.length;
+  for (const { name, path, text } of always) {
+    const block = `<skill name="${name}" path="${path}">\n${text}\n</skill>`;
+    if (used + block.length + 1 <= SESSION_BUDGET) {
+      included.push(block);
+      used += block.length + 1;
+    } else left.push(`- ${name} (${path})`);
+  }
+  return [SESSION, ...included, ...(left.length ? [TOO_LONG, ...left] : [])].join("\n");
+}
+
+/** Answers the SessionStart hook: the always-on skills, and the names that match no skill. */
+function sessionStart(cwd: string): string {
+  const { always } = loadConfig(cwd);
+  const skills = localSkills(cwd).filter(({ id }) => always.includes(id.replace("skill:", "")));
+  const found = names(skills);
+  const absent = always.filter((name) => !found.includes(name));
+  const latest = newerVersion();
+  const update = latest ? updateNotice(latest) : null;
+  const additionalContext = [
+    ...(update ? [update.context] : []),
+    session(
+      // In the user's order, which is the order they fit in.
+      always.flatMap((name) => {
+        const skill = skills.find(({ id }) => id === `skill:${name}`);
+        return skill ? [{ name, path: skill.path, text: body(skill.path) }] : [];
+      }),
+    ),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const systemMessage = [
+    ...(update ? [update.systemMessage] : []),
+    ...(found.length ? [`Loadken · always: ${found.join(", ")} · ${SITE}`] : []),
+    ...(absent.length
+      ? [
+          `Loadken: ${and(absent)} ${absent.length > 1 ? "are" : "is"} set to always, but no installed skill has that name. Check loadken.json and ~/.loadken.json.`,
+        ]
+      : []),
+  ].join("\n");
+  return additionalContext || systemMessage
+    ? JSON.stringify({
+        ...(systemMessage && { systemMessage }),
+        ...(additionalContext && {
+          hookSpecificOutput: { hookEventName: "SessionStart", additionalContext },
+        }),
+      })
+    : "";
+}
+
+interface HookInput {
+  hook_event_name?: string;
+  prompt?: string;
+  cwd: string;
+}
+
+/** Answers the SessionStart and UserPromptSubmit hooks of Claude Code and Codex. */
+export function hook({ hook_event_name, prompt = "", cwd }: HookInput): string {
+  return hook_event_name === "SessionStart" ? sessionStart(cwd) : promptSubmit(prompt, cwd);
+}
+
+function promptSubmit(prompt: string, cwd: string): string {
   const config = loadConfig(cwd);
   const skills = localSkills(cwd);
   const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
