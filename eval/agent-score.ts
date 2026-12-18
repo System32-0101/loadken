@@ -6,12 +6,14 @@
 import { readFileSync } from "node:fs";
 import type { AgentResult } from "./agent.ts";
 import type { Case } from "./cases.ts";
+import { otherCases } from "./cases-other.ts";
 import { realCases, realUnseenCases } from "./cases-real.ts";
 
 const cases = new Map<string, Case<string>>(
-  [...realCases, ...realUnseenCases].map((testCase) => [testCase.id, testCase]),
+  [...realCases, ...realUnseenCases, ...otherCases].map((testCase) => [testCase.id, testCase]),
 );
-const unseen = new Set(realUnseenCases.map(({ id }) => id));
+// Cases never used for tuning: the other stacks' are all unseen.
+const unseen = new Set([...realUnseenCases, ...otherCases].map(({ id }) => id));
 const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
 const mean = (values: number[]) =>
   values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;

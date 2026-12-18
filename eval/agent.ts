@@ -18,7 +18,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Case } from "./cases.ts";
+import { otherCases } from "./cases-other.ts";
 import { realCases, realUnseenCases } from "./cases-real.ts";
+import { otherCatalog } from "./catalog-other.ts";
 import { realCatalog } from "./catalog-real.ts";
 
 const { values } = parseArgs({
@@ -28,6 +30,8 @@ const { values } = parseArgs({
     out: { type: "string" },
     model: { type: "string", default: "sonnet" },
     cases: { type: "string" },
+    /** "other": projects with no package.json, with the skills for their stacks too. */
+    set: { type: "string", default: "real" },
     parallel: { type: "string", default: "3" },
     "max-tools": { type: "string", default: "4" },
     ask: { type: "boolean", default: false },
@@ -36,7 +40,11 @@ const { values } = parseArgs({
 
 const MAX_TOOLS = Number(values["max-tools"]);
 const TIMEOUT_MS = 180_000;
-const all: Case<string>[] = [...realCases, ...realUnseenCases];
+const isOther = values.set === "other";
+const all: Case<string>[] = isOther ? otherCases : [...realCases, ...realUnseenCases];
+const catalog: readonly { id: string; description: string }[] = isOther
+  ? [...realCatalog, ...otherCatalog]
+  : realCatalog;
 const chosen = values.cases?.split(",");
 const cases = chosen ? all.filter(({ id }) => chosen.includes(id)) : all;
 
@@ -56,8 +64,8 @@ function prepare(testCase: Case<string>): string {
   const dir = mkdtempSync(join(tmpdir(), "loadken-agent-"));
   cpSync(join(import.meta.dir, "fixtures", testCase.fixture), dir, { recursive: true });
   const installed = testCase.installed
-    ? realCatalog.filter(({ id }) => testCase.installed?.includes(id))
-    : realCatalog;
+    ? catalog.filter(({ id }) => testCase.installed?.includes(id))
+    : catalog;
   for (const { id, description } of installed) {
     const name = id.replace("skill:", "");
     mkdirSync(join(dir, ".claude/skills", name), { recursive: true });
@@ -86,7 +94,7 @@ function prepare(testCase: Case<string>): string {
   return dir;
 }
 
-const names = realCatalog.map(({ id }) => id.replace("skill:", ""));
+const names = catalog.map(({ id }) => id.replace("skill:", ""));
 const nameIn = (text: string) =>
   names
     .map((name) => [name, text.search(new RegExp(`(?<![\\w-])${name}(?![\\w-])`, "i"))] as const)
