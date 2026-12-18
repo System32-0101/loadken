@@ -63,6 +63,45 @@ export interface Shortlist<T> {
 }
 
 /**
+ * Whether a resource fits the technologies at hand, and whether it is made for an alternative to
+ * one of them: Jest when the project uses Vitest.
+ */
+function stackFit(resource: Resource, project: Set<string>, available: Set<string>) {
+  const [kind, slug = ""] = resource.id.split(":");
+  const name = slug.replaceAll("-", " ");
+  // Docs are about one technology, even one with no alternatives, such as Commander.
+  const named = kind === "docs" ? technologiesIn(name) : stackOf(name);
+  // A description lists languages and clouds it also covers: "npm, pip and cargo".
+  const specific = named.length
+    ? named
+    : stackOf(resource.description).filter((id) => !BROAD.includes(slotOf(id) ?? ""));
+  const rivals = specific.filter(
+    (id) =>
+      !available.has(id) &&
+      [...project].some((used) => slotOf(used) === slotOf(id)) &&
+      !specific.some((other) => available.has(other) && slotOf(other) === slotOf(id)),
+  );
+  const competes = rivals.length
+    ? rivals.some((id) => !BROAD.includes(slotOf(id) ?? ""))
+      ? ("narrow" as const)
+      : ("broad" as const)
+    : false;
+  // A name pairs what it is for: Next.js on Cloudflare needs both.
+  const covered = named.length
+    ? named.every((id) => available.has(id))
+    : specific.some((id) => available.has(id));
+  // A new project has no stack to compare with.
+  const fits = !project.size || !specific.length || (!competes && covered);
+  return { fits, competes };
+}
+
+/** The resources that fit the project's technologies, whatever the prompt asks. */
+export function fitsProject<T extends Resource>(profile: ProjectProfile, resources: readonly T[]) {
+  const project = projectTechnologies(profile);
+  return resources.filter((resource) => stackFit(resource, project, project).fits);
+}
+
+/**
  * Resources worth offering for a prompt, and those it asks for that are made for another stack.
  */
 export function shortlist<T extends Resource>(
@@ -87,30 +126,7 @@ export function shortlist<T extends Resource>(
     const [kind, slug = ""] = resource.id.split(":");
     const name = slug.replaceAll("-", " ");
     const text = `${name} ${resource.description}`;
-    // Docs are about one technology, even one with no alternatives, such as Commander.
-    const named = kind === "docs" ? technologiesIn(name) : stackOf(name);
-    // A description lists languages and clouds it also covers: "npm, pip and cargo".
-    const specific = named.length
-      ? named
-      : stackOf(resource.description).filter((id) => !BROAD.includes(slotOf(id) ?? ""));
-    // Made for an alternative to something the project uses: Jest when it uses Vitest.
-    const rivals = specific.filter(
-      (id) =>
-        !available.has(id) &&
-        [...project].some((used) => slotOf(used) === slotOf(id)) &&
-        !specific.some((other) => available.has(other) && slotOf(other) === slotOf(id)),
-    );
-    const competes = rivals.length
-      ? rivals.some((id) => !BROAD.includes(slotOf(id) ?? ""))
-        ? ("narrow" as const)
-        : ("broad" as const)
-      : false;
-    // A name pairs what it is for: Next.js on Cloudflare needs both.
-    const covered = named.length
-      ? named.every((id) => available.has(id))
-      : specific.some((id) => available.has(id));
-    // A new project has no stack to compare with.
-    const fits = !project.size || !specific.length || (!competes && covered);
+    const { fits, competes } = stackFit(resource, project, available);
     // Made for something the project uses, even something with no alternatives, like Tailwind.
     const inStack = technologiesIn(kind === "docs" ? name : text).some((id) => available.has(id));
 
