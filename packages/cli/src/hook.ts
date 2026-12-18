@@ -186,12 +186,21 @@ function sessionStart(cwd: string): string {
 interface HookInput {
   hook_event_name?: string;
   prompt?: string;
+  /** How the session started: startup, resume, clear, compact or fork. */
+  source?: string;
   cwd: string;
 }
 
+/**
+ * Starts whose transcript the agent replays, with what the hook said when the session began.
+ * Hooks connected by 0.1.0-alpha.7 have no matcher, so they still run then.
+ */
+const REPLAYED = ["resume", "fork"];
+
 /** Answers the SessionStart and UserPromptSubmit hooks of Claude Code and Codex. */
-export function hook({ hook_event_name, prompt = "", cwd }: HookInput): string {
-  return hook_event_name === "SessionStart" ? sessionStart(cwd) : promptSubmit(prompt, cwd);
+export function hook({ hook_event_name, prompt = "", source = "", cwd }: HookInput): string {
+  if (hook_event_name !== "SessionStart") return promptSubmit(prompt, cwd);
+  return REPLAYED.includes(source) ? "" : sessionStart(cwd);
 }
 
 function promptSubmit(prompt: string, cwd: string): string {

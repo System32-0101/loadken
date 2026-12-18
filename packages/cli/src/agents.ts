@@ -36,6 +36,7 @@ export const AGENTS: Agent[] = [
 ];
 
 interface HookGroup {
+  matcher?: string;
   hooks: { type: string; command: string; timeout?: number }[];
 }
 
@@ -48,6 +49,12 @@ interface Settings {
  * (after a /clear or a compaction too), to bring the skills the user always wants.
  */
 const EVENTS = ["UserPromptSubmit", "SessionStart"] as const;
+
+/**
+ * The starts that need the skills: a resumed or forked session already has them in its transcript,
+ * which the agent replays. Claude Code and Codex name the starts the same way.
+ */
+export const SESSION_MATCHER = "startup|clear|compact";
 
 const runs =
   (pattern: RegExp) =>
@@ -104,10 +111,17 @@ export const isConnected = (cwd: string, { hooks }: Agent) =>
 export const runsKynter = (cwd: string, { hooks }: Agent) =>
   readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false;
 
-/** Connected before 0.1.0-alpha.7, when Loadken did not answer the start of a session yet. */
-export const lacksSessionStart = (cwd: string, agent: Agent) =>
+/**
+ * Connected by an older Loadken: before 0.1.0-alpha.7 it did not answer the start of a session,
+ * and 0.1.0-alpha.7 answered every start, resumed sessions included.
+ */
+export const isOutdated = (cwd: string, agent: Agent) =>
   isConnected(cwd, agent) &&
-  !(readSettings(join(cwd, agent.hooks)).hooks?.SessionStart?.some(isLoadken) ?? false);
+  !(
+    readSettings(join(cwd, agent.hooks)).hooks?.SessionStart?.some(
+      (group) => isLoadken(group) && group.matcher === SESSION_MATCHER,
+    ) ?? false
+  );
 
 /**
  * Adds or removes Loadken's hooks and leaves the rest of the agent's settings as they were.
@@ -123,12 +137,19 @@ export function connect(cwd: string, agent: Agent, enabled: boolean) {
   );
   if (!enabled && !hasOurs) return;
 
-  const ours = enabled
-    ? [{ hooks: [{ type: "command", command: `node "${install()}" hook`, timeout: 5 }] }]
-    : [];
+  const command = enabled ? `node "${install()}" hook` : "";
+  const ours = (event: string): HookGroup[] =>
+    enabled
+      ? [
+          {
+            ...(event === "SessionStart" && { matcher: SESSION_MATCHER }),
+            hooks: [{ type: "command", command, timeout: 5 }],
+          },
+        ]
+      : [];
   const hooks = { ...settings.hooks };
   for (const event of EVENTS) {
-    if (enabled || hooks[event]) hooks[event] = [...others(event), ...ours];
+    if (enabled || hooks[event]) hooks[event] = [...others(event), ...ours(event)];
   }
   settings.hooks = hooks;
   mkdirSync(dirname(path), { recursive: true });

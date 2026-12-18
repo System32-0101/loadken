@@ -6,7 +6,7 @@ import {
   connect,
   isConnected,
   isDetected,
-  lacksSessionStart,
+  isOutdated,
   refreshInstalled,
   runsKynter,
 } from "./agents.ts";
@@ -297,11 +297,9 @@ export async function init(cwd: string, given?: string[]) {
     }),
   ];
   const isRefreshed = refreshInstalled();
-  // Hooks from before 0.1.0-alpha.7 only answer prompts: they also have to open each session.
-  const updated = AGENTS.filter((agent) => lacksSessionStart(cwd, agent)).map((agent) => {
-    connect(cwd, agent, true);
-    return agent.hooks;
-  });
+  // Hooks from before 0.1.0-alpha.8 open no session, or also the resumed ones.
+  const updated = AGENTS.filter((agent) => isOutdated(cwd, agent));
+  for (const agent of updated) connect(cwd, agent, true);
   const isSetUp = AGENTS.some((agent) => isConnected(cwd, agent));
   if (!given && !isSetUp && !process.stdin.isTTY) {
     throw new Error("Choose the agents with --agents: there is no terminal to ask in");
@@ -318,7 +316,9 @@ export async function init(cwd: string, given?: string[]) {
   if (renamed.length) printFact("Kynter", `is now Loadken in ${renamed.map(dim).join(", ")}`);
   if (isRefreshed) printFact("Version", `${pkg.version}, now the one your agents run`);
   if (updated.length) {
-    printFact("Updated", `now also opens each session in ${updated.map(dim).join(", ")}`);
+    printFact("Updated", `the hooks in ${updated.map(({ hooks }) => dim(hooks)).join(", ")}`);
+    // Codex runs a changed hook only once the user approves it again.
+    for (const { note } of updated) if (note) console.log(`  ${note}`);
   }
 
   if (given) await connectAgents(cwd, given);

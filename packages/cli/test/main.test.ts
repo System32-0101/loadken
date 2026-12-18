@@ -141,6 +141,16 @@ test("each session opens with the always-on skills' instructions, and names the 
   expect(output.systemMessage).toContain("Loadken · always: react-forms");
   expect(output.systemMessage).toContain("loadken is set to always, but no installed skill");
 
+  // A resumed or forked session already has them: the agent replays its transcript.
+  for (const source of ["resume", "fork"]) {
+    const input = { hook_event_name: "SessionStart", source, cwd: project };
+    expect(loadken(["hook"], input).stdout).toBe("");
+  }
+  for (const source of ["startup", "clear", "compact"]) {
+    const input = { hook_event_name: "SessionStart", source, cwd: project };
+    expect(loadken(["hook"], input).stdout).toContain('<skill name=\\"react-forms\\"');
+  }
+
   await rm(config);
   expect(loadken(["hook"], { hook_event_name: "SessionStart", cwd: project }).stdout).toBe("");
 });
@@ -201,18 +211,28 @@ test("a session tells about a newer version, once npm has said there is one", as
   await rm(cache);
 });
 
-test("a project connected before Loadken opened sessions gets that hook too", async () => {
-  const older = join(dir, "older-project");
-  const settings = join(older, ".claude/settings.local.json");
+test("a project connected by an older Loadken gets the current hooks", async () => {
   const ours = { hooks: [{ type: "command", command: 'node "/home/.loadken/loadken.mjs" hook' }] };
-  await Bun.write(settings, JSON.stringify({ hooks: { UserPromptSubmit: [ours] } }));
+  // Before 0.1.0-alpha.7 no session hook; with it, one that also ran on resumed sessions.
+  for (const [name, before] of [
+    ["older-project", { UserPromptSubmit: [ours] }],
+    ["alpha7-project", { UserPromptSubmit: [ours], SessionStart: [ours] }],
+  ] as const) {
+    const settings = join(dir, name, ".codex/hooks.json");
+    await Bun.write(settings, JSON.stringify({ hooks: before }));
 
-  const run = loadken([], undefined, older);
-  expect(run.code).toBe(0);
-  expect(run.stdout).toContain("now also opens each session");
-  const { hooks } = await Bun.file(settings).json();
-  expect(hooks.UserPromptSubmit).toHaveLength(1);
-  expect(hooks.SessionStart[0].hooks[0].command).toMatch(/loadken\.mjs" hook$/);
+    const run = loadken([], undefined, join(dir, name));
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain("Updated");
+    expect(run.stdout).toContain("/hooks");
+    const { hooks } = await Bun.file(settings).json();
+    expect(hooks.UserPromptSubmit).toHaveLength(1);
+    expect(hooks.SessionStart).toEqual([
+      { matcher: "startup|clear|compact", hooks: [expect.objectContaining({ timeout: 5 })] },
+    ]);
+    // Once current, it is left alone.
+    expect(loadken([], undefined, join(dir, name)).stdout).not.toContain("Updated");
+  }
 });
 
 test("connects the chosen agents and keeps their other settings", async () => {
@@ -229,7 +249,9 @@ test("connects the chosen agents and keeps their other settings", async () => {
   expect(await groups(claude)).toEqual([own, { hooks: [expect.objectContaining({ timeout: 5 })] }]);
   expect(await groups(codex)).toEqual([]);
   const starts = async (path: string) => (await Bun.file(path).json()).hooks.SessionStart;
-  expect(await starts(claude)).toEqual([{ hooks: [expect.objectContaining({ timeout: 5 })] }]);
+  expect(await starts(claude)).toEqual([
+    { matcher: "startup|clear|compact", hooks: [expect.objectContaining({ timeout: 5 })] },
+  ]);
   expect(await starts(codex)).toEqual([]);
 
   // Once set up, running it again shows how.
