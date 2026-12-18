@@ -159,8 +159,15 @@ test("essentials come first with requests, not with a thanks, and are not sugges
   const config = join(dir, "home/.loadken.json");
   await Bun.write(config, '{ "essentials": ["vue-forms"] }');
 
+  // The session start describes them once.
+  const start = JSON.parse(
+    loadken(["hook"], { hook_event_name: "SessionStart", cwd: project }).stdout,
+  );
+  expect(start.hookSpecificOutput.additionalContext).toContain("- vue-forms: Build Vue forms");
+
   const text = context("Add a form to the signup page");
   expect(text).toContain("essential skills the user chose");
+  expect(text).not.toContain("Build Vue forms");
   expect(text.indexOf("- vue-forms")).toBeLessThan(text.indexOf("installed skills that fit"));
   expect(text.match(/- vue-forms/g)).toHaveLength(1);
   expect(hook("Gracias").stdout).not.toContain("vue-forms");

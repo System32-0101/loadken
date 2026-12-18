@@ -65,9 +65,10 @@ test("offers the essentials before the suggested skills, with one question for a
     ask: true,
   });
   const lines = text.split("\n");
+  // The session start described the essentials: prompts only name them.
   expect(lines.slice(0, 4)).toEqual([
-    "Loadken: essential skills the user chose for any project. When one fits this request, put it first.",
-    "- prompt-enhancer: Helps with prompt-enhancer (.claude/skills/prompt-enhancer/SKILL.md)",
+    "Loadken: essential skills the user chose for any project, described at the start of the session. When one fits this request, put it first.",
+    "- prompt-enhancer (.claude/skills/prompt-enhancer/SKILL.md)",
     "Loadken: installed skills that fit this project and request.",
     "- vitest: Helps with vitest (.claude/skills/vitest/SKILL.md)",
   ]);

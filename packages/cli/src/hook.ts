@@ -23,7 +23,10 @@ const ALWAYS =
   "Loadken: the user wants these skills in every request. They are already chosen, so don't ask about them: follow their instructions in this answer. Loadken added them at the start of the session; if they are not in your context, read their files now, before anything else.";
 
 const ESSENTIAL =
-  "Loadken: essential skills the user chose for any project. When one fits this request, put it first.";
+  "Loadken: essential skills the user chose for any project, described at the start of the session. When one fits this request, put it first.";
+
+const SESSION_ESSENTIALS =
+  "Loadken: essential skills the user chose for any project. Loadken names them again in the requests they may help with.";
 
 const SUGGESTED = "Loadken: installed skills that fit this project and request.";
 
@@ -86,6 +89,10 @@ const list = (skills: LocalSkill[]) =>
       `- ${id.replace("skill:", "")}: ${shorten(description)} (${path})`,
   );
 
+/** Skills the session start already described: their names and files are enough. */
+const brief = (skills: LocalSkill[]) =>
+  skills.map(({ id, path }) => `- ${id.replace("skill:", "")} (${path})`);
+
 const unfit = (skills: LocalSkill[]) =>
   skills.length
     ? [
@@ -109,8 +116,8 @@ export function recommend({
   const frame = read && says ? framing(read) : "";
   return [
     ...(frame ? [frame] : []),
-    ...(always.length ? [ALWAYS, ...list(always)] : []),
-    ...(essentials.length ? [ESSENTIAL, ...list(essentials)] : []),
+    ...(always.length ? [ALWAYS, ...brief(always)] : []),
+    ...(essentials.length ? [ESSENTIAL, ...brief(essentials)] : []),
     ...(suggested.length ? [SUGGESTED, ...list(suggested)] : []),
     ...(offers ? [ask ? ASK : CHOOSE] : []),
     ...unfit(excluded),
@@ -129,11 +136,15 @@ const body = (path: string) =>
  * The text that opens each session: the instructions of the skills the user always wants, so the
  * agent has them without having to read anything. The ones that do not fit are listed by path.
  */
-export function session(always: { name: string; path: string; text: string }[]): string {
+export function session(
+  always: { name: string; path: string; text: string }[],
+  /** Characters the rest of the session's text takes. */
+  reserved = 0,
+): string {
   if (!always.length) return "";
   const included: string[] = [];
   const left: string[] = [];
-  let used = SESSION.length + TOO_LONG.length;
+  let used = reserved + SESSION.length + TOO_LONG.length;
   for (const { name, path, text } of always) {
     const block = `<skill name="${name}" path="${path}">\n${text}\n</skill>`;
     if (used + block.length + 1 <= SESSION_BUDGET) {
@@ -144,22 +155,35 @@ export function session(always: { name: string; path: string; text: string }[]):
   return [SESSION, ...included, ...(left.length ? [TOO_LONG, ...left] : [])].join("\n");
 }
 
-/** Answers the SessionStart hook: the always-on skills, and the names that match no skill. */
+/**
+ * Answers the SessionStart hook: the always-on skills, the essentials described once so that
+ * prompts only name them, and the names that match no skill.
+ */
 function sessionStart(cwd: string): string {
-  const { always } = loadConfig(cwd);
-  const skills = localSkills(cwd).filter(({ id }) => always.includes(id.replace("skill:", "")));
+  const config = loadConfig(cwd);
+  const { always } = config;
+  const installed = localSkills(cwd);
+  const skills = installed.filter(({ id }) => always.includes(id.replace("skill:", "")));
+  const essentials = installed.filter(({ id }) =>
+    config.essentials.includes(id.replace("skill:", "")),
+  );
   const found = names(skills);
   const absent = always.filter((name) => !found.includes(name));
   const latest = newerVersion();
   const update = latest ? updateNotice(latest) : null;
-  const additionalContext = [
+  const before = [
     ...(update ? [update.context] : []),
+    ...(essentials.length ? [SESSION_ESSENTIALS, ...list(essentials)] : []),
+  ].join("\n");
+  const additionalContext = [
+    before,
     session(
       // In the user's order, which is the order they fit in.
       always.flatMap((name) => {
         const skill = skills.find(({ id }) => id === `skill:${name}`);
         return skill ? [{ name, path: skill.path, text: body(skill.path) }] : [];
       }),
+      before.length + 1,
     ),
   ]
     .filter(Boolean)
