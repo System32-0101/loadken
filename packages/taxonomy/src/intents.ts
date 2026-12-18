@@ -21,7 +21,8 @@ export const intents = {
     theme* frontend align* alinea* center* centra* pixel* font* tipografia*
     popup* spinner* skeleton* field fields campo* margin* padding overlap* solapa* html
     svg safari chrome iphone ipad zoom avatar card cards tarjeta* carousel slider* tab
-    tabs vista* enlace* loading+state settings+page`,
+    tabs vista* enlace* loading+state settings+page
+    pinta* repinta* repaint*`,
   refactoring: `
     refactor* split* divid* separa separar extract* extrae* rename* renombr* clean+up cleanup limpia*
     simplif* duplicat* duplicad* repetid* migrate migrating migra migrar upgrade* convert convierte
@@ -31,7 +32,8 @@ export const intents = {
     copy+paste copypaste same+code mismo+codigo pull+out unused sin+usar spaghetti get+rid+of
     desfasad* outdated deprecated obsolet*`,
   database: `
-    database* base+de+datos bases+de+datos db bbdd schema* esquema* table tables tabla tablas query queries
+    database* base+de+datos bases+de+datos db bbdd schema* esquema* create+table alter+table drop+table
+    users+table query queries
     consulta* index indexes indices indice migration* migracion* column* columna* sql foreign+key relation*
     relacion* relacionada* seed* row rows fila filas transaction* transaccion* backup* record records registros
     data+model modelo+de+datos join joins constraint* insert* upsert* redis sqlite dump

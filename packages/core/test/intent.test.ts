@@ -16,6 +16,13 @@ test("finds nothing in small talk", () => {
   expect(classifyIntents("Thanks, undo that")).toEqual({});
 });
 
+test("a table is a database one only when the prompt says so", () => {
+  // A table to show the answer in is not a request about the database.
+  expect(classifyIntents("Dime los problemas en una tabla, que se entiende mejor")).toEqual({});
+  expect(classifyIntents("Create table orders in Postgres").database).toBeDefined();
+  expect(classifyIntents("La tabla se vuelve a pintar entera").frontend).toBeDefined();
+});
+
 test("tells the task from the area it happens in", () => {
   expect(describeRequest("Write a test for the header menu")).toEqual({
     tasks: ["testing"],
