@@ -174,6 +174,35 @@ test("essentials come first with requests, not with a thanks, and are not sugges
   await rm(config);
 });
 
+test("knowing only the project's language, it lets the agent choose among the skills that fit", async () => {
+  const python = join(dir, "python-project");
+  await Bun.write(join(python, "pyproject.toml"), '[project]\nname = "api"\n');
+  const skill = (name: string, description: string) =>
+    Bun.write(
+      join(python, ".claude/skills", name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: ${description}\n---\n`,
+    );
+  await skill("django-patterns", "Django architecture patterns");
+  await skill("golang-testing", "Table-driven Golang tests");
+  const run = (input: object) => loadken(["hook"], { cwd: python, ...input }).stdout;
+
+  const start = JSON.parse(run({ hook_event_name: "SessionStart", source: "startup" }));
+  const listed: string = start.hookSpecificOutput.additionalContext;
+  expect(listed).toContain("Loadken knows only its language");
+  expect(listed).toContain("- django-patterns: Django architecture patterns");
+  expect(listed).toContain(
+    "made for another stack than this project's, so probably no help here: golang-testing",
+  );
+
+  const text: string = JSON.parse(run({ prompt: "Add an endpoint to cancel an order" }))
+    .hookSpecificOutput.additionalContext;
+  expect(text).toContain("knows only this project's language");
+  expect(text).toContain("your first step is to ask the user");
+  expect(text).not.toContain("- django-patterns");
+  // A thanks is no request.
+  expect(run({ prompt: "Gracias" })).not.toContain("knows only");
+});
+
 test("moves a project set up with Kynter, its old name, to Loadken", async () => {
   const old = join(dir, "kynter-project");
   const settings = join(old, ".claude/settings.local.json");

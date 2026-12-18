@@ -36,3 +36,10 @@ export function stackOf(text: string): string[] {
 
 /** Where a technology fits, when it has alternatives: Jest and Vitest are both unit tests. */
 export const slotOf = (id: string) => all[id]?.slot;
+
+/**
+ * Whether Loadken knows more of the project than its languages. When it knows only "python", it
+ * cannot tell Django skills from FastAPI ones, and the agent chooses better than its ranking.
+ */
+export const knowsFrameworks = (technologies: Set<string>) =>
+  [...technologies].some((id) => slotOf(id) !== "language");

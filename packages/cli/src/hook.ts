@@ -1,5 +1,13 @@
 import { readFileSync } from "node:fs";
-import { describeRequest, profileProject, projectTechnologies, shortlist } from "@loadken/core";
+import {
+  describeRequest,
+  fitsProject,
+  knowsFrameworks,
+  type ProjectProfile,
+  profileProject,
+  projectTechnologies,
+  shortlist,
+} from "@loadken/core";
 import { type LocalSkill, localSkills } from "@loadken/providers";
 import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
@@ -12,6 +20,8 @@ interface Recommendation {
   /** Essential skills the user chose for any project, offered before the suggested ones. */
   essentials?: LocalSkill[];
   suggested: LocalSkill[];
+  /** The session start listed the skills that fit the project, for the agent to choose among. */
+  catalog?: boolean;
   /** Skills the request asks for, but made for an alternative to what the project uses. */
   excluded?: LocalSkill[];
   ask: boolean;
@@ -31,6 +41,12 @@ const SESSION_ESSENTIALS =
 const SUGGESTED = "Loadken: installed skills that fit this project and request.";
 
 const NONE = "Loadken: no installed skill fits this request.";
+
+const CATALOG =
+  "Loadken: knows only this project's language, not its frameworks, so it ranks no skills for this request. The suggested skills are the installed ones that fit the project, listed at the start of the session.";
+
+const SESSION_CATALOG =
+  "Loadken: installed skills that fit this project's technologies. Loadken knows only its language, so in each request the agent chooses among them, by what the request asks.";
 
 const CHOOSE =
   "If one of the essential or suggested skills would help with this request, read its file before you start. Ignore the others.";
@@ -106,11 +122,12 @@ export function recommend({
   always,
   essentials = [],
   suggested,
+  catalog = false,
   excluded = [],
   ask,
   search,
 }: Recommendation): string {
-  const offers = essentials.length + suggested.length > 0;
+  const offers = essentials.length + suggested.length > 0 || catalog;
   const asks = (offers && ask) || Boolean(search);
   const says = always.length > 0 || offers || excluded.length > 0 || Boolean(search);
   const frame = read && says ? framing(read) : "";
@@ -118,7 +135,7 @@ export function recommend({
     ...(frame ? [frame] : []),
     ...(always.length ? [ALWAYS, ...brief(always)] : []),
     ...(essentials.length ? [ESSENTIAL, ...brief(essentials)] : []),
-    ...(suggested.length ? [SUGGESTED, ...list(suggested)] : []),
+    ...(catalog ? [CATALOG] : suggested.length ? [SUGGESTED, ...list(suggested)] : []),
     ...(offers ? [ask ? ASK : CHOOSE] : []),
     ...unfit(excluded),
     ...(search ? [...(offers ? [] : [NONE]), discover(search)] : []),
@@ -156,6 +173,55 @@ export function session(
 }
 
 /**
+ * The installed skills that fit the project, for the agent to choose among when Loadken knows only
+ * its language. Each gets an equal share of `room`, its name and file always included.
+ */
+export function catalogText(fitting: LocalSkill[], others: LocalSkill[], room: number): string {
+  if (!fitting.length) return "";
+  const tail = others.length
+    ? [
+        `Loadken: also installed, but made for another stack than this project's, so probably no help here: ${and(names(others))}.`,
+      ]
+    : [];
+  const bare = fitting.map(({ id, path }) => `- ${id.replace("skill:", "")} (${path})`);
+  const fixed = [SESSION_CATALOG, ...bare, ...tail].join("\n").length;
+  const share = Math.min(160, Math.floor((room - fixed - fitting.length * 2) / fitting.length));
+  const lines =
+    share > 20
+      ? fitting.map(({ id, description, path }) => {
+          const said =
+            description.length > share ? `${description.slice(0, share - 1)}…` : description;
+          return `- ${id.replace("skill:", "")}: ${said} (${path})`;
+        })
+      : bare;
+  const text = [SESSION_CATALOG, ...lines, ...tail].join("\n");
+  // Too many to fit even by name: the agent still has the ones that do.
+  return text.length <= room
+    ? text
+    : [SESSION_CATALOG, ...bare].join("\n").slice(0, Math.max(0, room));
+}
+
+/** The skills Loadken may suggest: not the always-on or essential ones, from the chosen sources. */
+function candidates(skills: LocalSkill[], config: ReturnType<typeof loadConfig>) {
+  const name = ({ id }: LocalSkill) => id.replace("skill:", "");
+  return skills.filter(
+    (skill) =>
+      !config.always.includes(name(skill)) &&
+      !config.essentials.includes(name(skill)) &&
+      config.sources.includes(skill.scope) &&
+      // Loadken already does what it does.
+      skill.id !== "skill:find-skills",
+  );
+}
+
+/** The candidates that fit the project, when Loadken knows only its language; otherwise null. */
+function projectCatalog(profile: ProjectProfile, skills: LocalSkill[]) {
+  if (knowsFrameworks(projectTechnologies(profile))) return null;
+  const fitting = fitsProject(profile, skills);
+  return { fitting, others: skills.filter((skill) => !fitting.includes(skill)) };
+}
+
+/**
  * Answers the SessionStart hook: the always-on skills, the essentials described once so that
  * prompts only name them, and the names that match no skill.
  */
@@ -175,7 +241,7 @@ function sessionStart(cwd: string): string {
     ...(update ? [update.context] : []),
     ...(essentials.length ? [SESSION_ESSENTIALS, ...list(essentials)] : []),
   ].join("\n");
-  const additionalContext = [
+  const opening = [
     before,
     session(
       // In the user's order, which is the order they fit in.
@@ -185,6 +251,15 @@ function sessionStart(cwd: string): string {
       }),
       before.length + 1,
     ),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const catalog = projectCatalog(profileProject(cwd), candidates(installed, config));
+  const additionalContext = [
+    opening,
+    catalog
+      ? catalogText(catalog.fitting, catalog.others, SESSION_BUDGET - opening.length - 1)
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -232,6 +307,7 @@ function promptSubmit(prompt: string, cwd: string): string {
   const skills = localSkills(cwd);
   const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
   const profile = profileProject(cwd);
+  const catalog = projectCatalog(profile, candidates(skills, config));
   const { tasks, areas } = describeRequest(prompt);
   const isTask = tasks.length + areas.length > 0;
   const always = skills.filter(isAlways);
@@ -239,23 +315,16 @@ function promptSubmit(prompt: string, cwd: string): string {
   // A thanks or a "go on" is not a request an essential could help with.
   const isRequest = isTask || prompt.trim().split(/\s+/).length >= 3;
   const essentials = isRequest ? skills.filter(isEssential) : [];
-  const { suggested, excluded } = shortlist(
-    prompt,
-    profile,
-    skills.filter(
-      (skill) =>
-        !isAlways(skill) &&
-        !isEssential(skill) &&
-        config.sources.includes(skill.scope) &&
-        // Loadken already does what it does.
-        skill.id !== "skill:find-skills",
-    ),
-  );
+  // Knowing only the language, Loadken leaves the choice to the agent: it reads the prompt better.
+  const { suggested, excluded } = catalog
+    ? { suggested: [], excluded: [] }
+    : shortlist(prompt, profile, candidates(skills, config));
   const additionalContext = recommend({
     read: { technologies: [...projectTechnologies(profile)], tasks, areas },
     always,
     essentials,
     suggested,
+    catalog: Boolean(catalog?.fitting.length) && isRequest,
     excluded,
     ask: config.ask,
     search:

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { recommend, session } from "../src/hook.ts";
+import { catalogText, recommend, session } from "../src/hook.ts";
 
 const skill = (name: string, description = `Helps with ${name}`) => ({
   id: `skill:${name}`,
@@ -85,6 +85,18 @@ test("with only essentials, it does not say that no installed skill fits", () =>
   });
   expect(text).not.toContain("no installed skill fits");
   expect(text).toContain("ask the user which ones");
+});
+
+test("the catalog of skills that fit stays within the agent's limit, by name when it must", () => {
+  const many = Array.from({ length: 300 }, (_, i) => skill(`skill-${i}`, "x".repeat(500)));
+  const text = catalogText(many.slice(0, 40), [], 9000);
+  expect(text.length).toBeLessThanOrEqual(9000);
+  expect(text).toContain("- skill-0: xxx");
+  // Too many for descriptions: names and files only.
+  const bare = catalogText(many, [], 9000);
+  expect(bare.length).toBeLessThanOrEqual(9000);
+  expect(bare).toContain("- skill-0 (.claude/skills/skill-0/SKILL.md)");
+  expect(catalogText([], many, 9000)).toBe("");
 });
 
 test("warns, without forbidding, about skills for an alternative to the project's stack", () => {
