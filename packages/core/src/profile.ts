@@ -87,7 +87,8 @@ function detectSignals(dir: string, dependencies: Versions): string[] {
 /** Describes the project at `cwd`. At the root of a monorepo, all its packages together. */
 export function profileProject(cwd: string): ProjectProfile {
   const packageDir = findUp(cwd, ["package.json"]);
-  if (!packageDir) return { packageManager: null, dependencies: {}, signals: [] };
+  // A project with no Node, such as a Django or Go one, still has a language.
+  if (!packageDir) return { packageManager: null, dependencies: {}, signals: detectLanguages(cwd) };
 
   const root =
     findUp(

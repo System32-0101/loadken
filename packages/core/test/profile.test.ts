@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { profileProject } from "../src/index.ts";
+import { profileProject, projectTechnologies } from "../src/index.ts";
 
 const fixtures = join(import.meta.dir, "../../../eval/fixtures");
 
@@ -56,6 +56,14 @@ test("leaves versions unknown without a lockfile", async () => {
     signals: [],
   });
   rmSync(dir, { recursive: true });
+});
+
+test("knows the language of a project with no package.json", async () => {
+  // Outside the repository, which has a package.json of its own.
+  const dir = mkdtempSync(join(tmpdir(), "loadken-profile-"));
+  await Bun.write(join(dir, "go.mod"), "module example.com/inventory\n");
+  expect(projectTechnologies(profileProject(dir))).toEqual(new Set(["golang"]));
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("finds other languages in the repository, such as a Python API next to the web app", () => {
