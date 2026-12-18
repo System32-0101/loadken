@@ -72,9 +72,15 @@ function prepare(testCase: Case<string>): string {
   );
   if (values.hook) {
     const command = { type: "command", command: values.hook, timeout: 10 };
+    // Both hooks, as Loadken connects them since 0.1.0-alpha.7: what the session start says counts.
     writeFileSync(
       join(dir, ".claude/settings.json"),
-      JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [command] }] } }),
+      JSON.stringify({
+        hooks: {
+          UserPromptSubmit: [{ hooks: [command] }],
+          SessionStart: [{ matcher: "startup|clear|compact", hooks: [command] }],
+        },
+      }),
     );
   }
   return dir;
