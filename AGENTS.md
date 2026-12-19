@@ -14,11 +14,11 @@ The repository has a code graph built by [graphify](https://github.com/Graphify-
 | `python -m graphify tests <name>`           | The test files that exercise it        |
 | `python -m graphify outline <file>`         | The file's symbols with line numbers   |
 
-Prefer these exact lookups to `graphify query`, which returns many loosely related nodes.
+Prefer these exact lookups to `graphify query`, which returns many loosely related nodes. Read raw files only for the lines they point to, and put this rule in the prompt of every subagent that explores code.
 
-After changing code, run `python -m graphify update .` (about 3 seconds). `graphify-out/` is local and stays out of git. Don't run the semantic pass (`/graphify` over documents): it costs tokens, and the docs live in GitBook.
+After changing code, run `python -m graphify update .` (about 3 seconds). Git hooks do it after each commit, checkout, merge and rebase, once `python -m graphify hook install` has run on the computer. `graphify-out/` is local and stays out of git. Don't run the semantic pass (`/graphify` over documents): it costs tokens, and the docs live in GitBook.
 
-On a new computer: `python -m pip install graphifyy`, then `npx skills add Graphify-Labs/graphify --skill graphify --yes`, then `python -m graphify update .`.
+On a new computer: `python -m pip install graphifyy`, then `npx skills add Graphify-Labs/graphify --skill graphify --yes`, `python -m graphify hook install` and `python -m graphify update .`. For Claude Code to check the graph before it searches, add graphify's hooks to your `.claude/settings.local.json` with `python -m graphify hook-guard search` (matcher `Bash|Grep`), `read` (matcher `Read|Glob`) and `compact` (SessionStart, matcher `compact`). Use `python -m`: pip may install `graphify` outside your path.
 
 ## Documentation lives in GitBook
 
