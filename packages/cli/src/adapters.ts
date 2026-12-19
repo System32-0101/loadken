@@ -1,0 +1,71 @@
+/**
+ * What each agent sends to `loadken hook` and what it reads back. The engine in hook.ts sees only
+ * the normalized event and answers with plain text, so a new agent needs only an adapter here.
+ */
+
+/** A hook event, the same for every agent. */
+export interface HookEvent {
+  /** The start of a session, or a prompt the user just sent. */
+  kind: "start" | "prompt";
+  prompt: string;
+  cwd: string;
+  /** The agent replays the session's transcript, with what Loadken said when it began. */
+  replayed: boolean;
+}
+
+/** What Loadken has to say: text for the agent, and a line for the user. Either may be empty. */
+export interface Answer {
+  context: string;
+  message: string;
+}
+
+export interface Adapter {
+  /** The event in the agent's input, or null when Loadken has nothing to answer to. */
+  parse(input: Record<string, unknown>): HookEvent | null;
+  /** What to write to stdout. */
+  render(event: HookEvent | null, answer: Answer): string;
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+/**
+ * Starts whose transcript the agent replays, with what the hook said when the session began.
+ * Hooks connected by 0.1.0-alpha.7 have no matcher, so they still run then.
+ */
+const REPLAYED = ["resume", "fork"];
+
+/** Claude Code and Codex: SessionStart and UserPromptSubmit, snake_case in, hookSpecificOutput out. */
+const claudeCode: Adapter = {
+  parse: (input) => {
+    const start = input.hook_event_name === "SessionStart";
+    return {
+      kind: start ? "start" : "prompt",
+      prompt: text(input.prompt),
+      cwd: text(input.cwd),
+      replayed: start && REPLAYED.includes(text(input.source)),
+    };
+  },
+  render: (event, { context, message }) => {
+    if (!event) return "";
+    const hookEventName = event.kind === "start" ? "SessionStart" : "UserPromptSubmit";
+    // A prompt with nothing for the agent shows the user nothing either.
+    if (!context && (event.kind === "prompt" || !message)) return "";
+    return JSON.stringify({
+      ...(message && { systemMessage: message }),
+      ...(context && { hookSpecificOutput: { hookEventName, additionalContext: context } }),
+    });
+  },
+};
+
+export const ADAPTERS: Record<string, Adapter> = {
+  "claude-code": claudeCode,
+  codex: claudeCode,
+};
+
+export function adapterFor(agent = "claude-code"): Adapter {
+  const adapter = ADAPTERS[agent];
+  if (!adapter) {
+    throw new Error(`Unknown agent: ${agent}. Available: ${Object.keys(ADAPTERS).join(", ")}`);
+  }
+  return adapter;
+}

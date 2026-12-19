@@ -9,6 +9,7 @@ import {
   shortlist,
 } from "@loadken/core";
 import { type LocalSkill, localSkills } from "@loadken/providers";
+import { type Answer, adapterFor, type HookEvent } from "./adapters.ts";
 import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
 import { newerVersion, updateNotice } from "./update.ts";
@@ -225,7 +226,7 @@ function projectCatalog(profile: ProjectProfile, skills: LocalSkill[]) {
  * Answers the SessionStart hook: the always-on skills, the essentials described once so that
  * prompts only name them, and the names that match no skill.
  */
-function sessionStart(cwd: string): string {
+function sessionStart(cwd: string): Answer {
   const config = loadConfig(cwd);
   const { always } = config;
   const installed = localSkills(cwd);
@@ -263,7 +264,7 @@ function sessionStart(cwd: string): string {
   ]
     .filter(Boolean)
     .join("\n");
-  const systemMessage = [
+  const message = [
     ...(update ? [update.systemMessage] : []),
     ...(found.length ? [`Loadken · always: ${found.join(", ")} · ${SITE}`] : []),
     ...(absent.length
@@ -272,37 +273,27 @@ function sessionStart(cwd: string): string {
         ]
       : []),
   ].join("\n");
-  return additionalContext || systemMessage
-    ? JSON.stringify({
-        ...(systemMessage && { systemMessage }),
-        ...(additionalContext && {
-          hookSpecificOutput: { hookEventName: "SessionStart", additionalContext },
-        }),
-      })
-    : "";
+  return { context: additionalContext, message };
 }
 
-interface HookInput {
-  hook_event_name?: string;
-  prompt?: string;
-  /** How the session started: startup, resume, clear, compact or fork. */
-  source?: string;
-  cwd: string;
+const SILENT: Answer = { context: "", message: "" };
+
+/** What Loadken says to an event, whatever the agent. */
+export function answer({ kind, prompt, cwd, replayed }: HookEvent): Answer {
+  if (kind === "prompt") return promptSubmit(prompt, cwd);
+  return replayed ? SILENT : sessionStart(cwd);
 }
 
-/**
- * Starts whose transcript the agent replays, with what the hook said when the session began.
- * Hooks connected by 0.1.0-alpha.7 have no matcher, so they still run then.
- */
-const REPLAYED = ["resume", "fork"];
-
-/** Answers the SessionStart and UserPromptSubmit hooks of Claude Code and Codex. */
-export function hook({ hook_event_name, prompt = "", source = "", cwd }: HookInput): string {
-  if (hook_event_name !== "SessionStart") return promptSubmit(prompt, cwd);
-  return REPLAYED.includes(source) ? "" : sessionStart(cwd);
+/** Answers the hook of `agent`, given what it sent on stdin. */
+export function hook(input: Record<string, unknown>, agent?: string): string {
+  const adapter = adapterFor(agent);
+  const event = adapter.parse(input);
+  // Agents leave cwd out when a session has no folder: the hook runs in theirs.
+  const normalized = event && { ...event, cwd: event.cwd || process.cwd() };
+  return adapter.render(normalized, normalized ? answer(normalized) : SILENT);
 }
 
-function promptSubmit(prompt: string, cwd: string): string {
+function promptSubmit(prompt: string, cwd: string): Answer {
   const config = loadConfig(cwd);
   const skills = localSkills(cwd);
   const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
@@ -332,12 +323,5 @@ function promptSubmit(prompt: string, cwd: string): string {
         ? `node "${process.argv[1]?.replaceAll("\\", "/")}" search`
         : undefined,
   });
-  const systemMessage = notice({ always, suggested });
-
-  return additionalContext
-    ? JSON.stringify({
-        ...(systemMessage && { systemMessage }),
-        hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext },
-      })
-    : "";
+  return { context: additionalContext, message: notice({ always, suggested }) };
 }
