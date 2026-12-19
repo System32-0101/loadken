@@ -38,8 +38,12 @@ export function stackOf(text: string): string[] {
 export const slotOf = (id: string) => all[id]?.slot;
 
 /**
- * Whether Loadken knows more of the project than its languages. When it knows only "python", it
- * cannot tell Django skills from FastAPI ones, and the agent chooses better than its ranking.
+ * Whether Loadken knows a project's language and nothing more, as in a Django or Go project: it
+ * cannot tell Django skills from FastAPI ones, and the agent chooses better than its ranking
+ * (eval/agent.ts --set other). Not with no language known, where no skill would be left out, nor
+ * in a Node project with no known framework: neither was measured.
  */
-export const knowsFrameworks = (technologies: Set<string>) =>
-  [...technologies].some((id) => slotOf(id) !== "language");
+export const knowsOnlyLanguage = (technologies: Set<string>) =>
+  technologies.size > 0 &&
+  !technologies.has("javascript") &&
+  [...technologies].every((id) => slotOf(id) === "language");

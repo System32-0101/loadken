@@ -201,6 +201,20 @@ test("knowing only the project's language, it lets the agent choose among the sk
   expect(text).not.toContain("- django-patterns");
   // A thanks is no request.
   expect(run({ prompt: "Gracias" })).not.toContain("knows only");
+
+  // With no language known, nothing would be left out: the ranking stays.
+  // Apart from the test's folder, whose package.json and Python project it would find.
+  const empty = await mkdtemp(join(tmpdir(), "loadken-empty-"));
+  await Bun.write(
+    join(empty, ".claude/skills/django-patterns/SKILL.md"),
+    "---\nname: django-patterns\ndescription: Django architecture patterns\n---\n",
+  );
+  const inEmpty = (input: object) => loadken(["hook"], { cwd: empty, ...input }).stdout;
+  expect(inEmpty({ hook_event_name: "SessionStart", source: "startup" })).not.toContain(
+    "knows only",
+  );
+  expect(inEmpty({ prompt: "Add an endpoint to cancel an order" })).not.toContain("knows only");
+  await rm(empty, { recursive: true, force: true });
 });
 
 test("moves a project set up with Kynter, its old name, to Loadken", async () => {

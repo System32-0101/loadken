@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import {
   describeRequest,
   fitsProject,
-  knowsFrameworks,
+  knowsOnlyLanguage,
   type ProjectProfile,
   profileProject,
   projectTechnologies,
@@ -216,7 +216,7 @@ function candidates(skills: LocalSkill[], config: ReturnType<typeof loadConfig>)
 
 /** The candidates that fit the project, when Loadken knows only its language; otherwise null. */
 function projectCatalog(profile: ProjectProfile, skills: LocalSkill[]) {
-  if (knowsFrameworks(projectTechnologies(profile))) return null;
+  if (!knowsOnlyLanguage(projectTechnologies(profile))) return null;
   const fitting = fitsProject(profile, skills);
   return { fitting, others: skills.filter((skill) => !fitting.includes(skill)) };
 }
