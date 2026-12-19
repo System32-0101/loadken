@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { readJson } from "@loadken/core";
 import pkg from "../package.json" with { type: "json" };
 
 /** What Loadken last learned from npm, and when. */
@@ -24,7 +25,7 @@ const isOff = () => Boolean(process.env.LOADKEN_NO_UPDATE_CHECK);
 function readCheck(): Check | null {
   if (!existsSync(cacheFile())) return null;
   try {
-    return JSON.parse(readFileSync(cacheFile(), "utf8"));
+    return readJson(cacheFile());
   } catch {
     return null;
   }

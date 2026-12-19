@@ -1,3 +1,5 @@
+import { parseJson } from "./json.ts";
+
 export type Versions = Record<string, string | null>;
 
 /** Direct dependencies of each workspace package, by folder. The root is ".". */
@@ -23,7 +25,7 @@ const toWorkspaces = (
   );
 
 function parseNpm(text: string): Workspaces {
-  const packages: Record<string, Manifest & { version?: string }> = JSON.parse(text).packages ?? {};
+  const packages: Record<string, Manifest & { version?: string }> = parseJson(text).packages ?? {};
   return toWorkspaces(
     Object.entries(packages).filter(([path]) => !path.includes("node_modules/")),
     (folder, name) =>
@@ -34,7 +36,7 @@ function parseNpm(text: string): Workspaces {
 
 function parseBun(text: string): Workspaces {
   // bun.lock is JSON with trailing commas.
-  const lock = JSON.parse(text.replace(/,(?=\s*[}\]])/g, ""));
+  const lock = parseJson(text.replace(/,(?=\s*[}\]])/g, ""));
   return toWorkspaces(Object.entries<Manifest>(lock.workspaces), (_folder, name) => {
     const resolved: string | undefined = lock.packages[name]?.[0];
     return resolved?.slice(resolved.lastIndexOf("@") + 1) ?? null;

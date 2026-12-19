@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { readJson } from "@loadken/core";
 
 export interface Agent {
   id: string;
@@ -67,7 +68,7 @@ const isKynter = runs(/kynter.* hook$/i);
 function readSettings(path: string): Settings {
   if (!existsSync(path)) return {};
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return readJson(path);
   } catch {
     throw new Error(`Loadken can't read ${path}: it is not valid JSON`);
   }

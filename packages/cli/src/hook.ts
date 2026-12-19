@@ -146,7 +146,7 @@ export function recommend({
 /** A SKILL.md without its frontmatter. */
 const body = (path: string) =>
   readFileSync(path, "utf8")
-    .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")
+    .replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n?/, "")
     .trim();
 
 /**

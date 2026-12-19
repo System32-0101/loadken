@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { readJson } from "./json.ts";
 import { directDependencies, lockfiles, type Versions, type Workspaces } from "./lockfiles.ts";
 
 export interface ProjectProfile {
@@ -101,7 +102,7 @@ export function profileProject(cwd: string): ProjectProfile {
 
   const folder = relative(root, packageDir).replaceAll("\\", "/") || ".";
   if (!workspaces.has(folder)) {
-    const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+    const manifest = readJson(join(packageDir, "package.json"));
     const names = directDependencies(manifest);
     workspaces.set(folder, Object.fromEntries(names.map((name) => [name, null])));
   }

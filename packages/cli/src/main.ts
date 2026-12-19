@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { readJson } from "@loadken/core";
 import pkg from "../package.json" with { type: "json" };
 import { hook } from "./hook.ts";
 import { init } from "./init.ts";
@@ -34,7 +34,7 @@ async function main() {
   if (values.version) console.log(pkg.version);
   else if (values.help) console.log(HELP);
   else if (!command) await init(process.cwd(), values.agents?.split(",").filter(Boolean));
-  else if (command === "hook") process.stdout.write(hook(JSON.parse(readFileSync(0, "utf8"))));
+  else if (command === "hook") process.stdout.write(hook(readJson(0)));
   else if (command === "search") console.log(await search(rest.join(" "), process.cwd()));
   // Started by the hook in the background, once a day: not for people to run.
   else if (command === "update-check") await checkForUpdate();

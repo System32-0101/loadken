@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { readJson } from "@loadken/core";
 
 export const SOURCES = ["project", "computer", "skills.sh"] as const;
 export type Source = (typeof SOURCES)[number];
@@ -21,7 +22,7 @@ const projectFile = (cwd: string) => join(cwd, "loadken.json");
 function read(path: string): Partial<Config> {
   if (!existsSync(path)) return {};
   try {
-    return JSON.parse(readFileSync(path, "utf8"));
+    return readJson(path);
   } catch {
     throw new Error(`Loadken: ${path} is not valid JSON`);
   }

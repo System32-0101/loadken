@@ -97,6 +97,21 @@ test("asks by default, and loadken.json lets the agent choose", async () => {
   await rm(config);
 });
 
+test("reads files and input saved with a byte order mark, as Windows PowerShell 5.1 does", async () => {
+  const bom = join(dir, "bom-project");
+  await Bun.write(join(bom, "package.json"), '\uFEFF{"dependencies":{"react":"^19"}}');
+  await Bun.write(join(bom, "loadken.json"), '\uFEFF{ "ask": false }');
+  const run = Bun.spawnSync(["node", join(dir, "main.js"), "hook"], {
+    cwd: bom,
+    env: { ...process.env, HOME: join(dir, "home"), USERPROFILE: join(dir, "home") },
+    stdin: Buffer.from(`\uFEFF${JSON.stringify({ prompt: "Add a form", cwd: bom })}`),
+  });
+  expect(run.exitCode).toBe(0);
+  const text = JSON.parse(run.stdout.toString()).hookSpecificOutput.additionalContext;
+  expect(text).toContain("react-forms");
+  expect(text).not.toContain("ask the user");
+});
+
 test("sources limits where suggestions come from", async () => {
   const config = join(project, "loadken.json");
   expect(context("Add a form")).toContain("search");

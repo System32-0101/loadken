@@ -58,6 +58,22 @@ test("leaves versions unknown without a lockfile", async () => {
   rmSync(dir, { recursive: true });
 });
 
+test("reads a package.json and a lockfile saved with a byte order mark", async () => {
+  // What Windows PowerShell 5.1 writes with Set-Content -Encoding utf8.
+  const dir = mkdtempSync(join(tmpdir(), "loadken-profile-"));
+  await Bun.write(join(dir, "package.json"), '\uFEFF{"dependencies":{"express":"^5"}}');
+  await Bun.write(
+    join(dir, "package-lock.json"),
+    '\uFEFF{"packages":{"":{"dependencies":{"express":"^5"}},"node_modules/express":{"version":"5.1.0"}}}',
+  );
+
+  expect(profileProject(dir)).toMatchObject({
+    packageManager: "npm",
+    dependencies: { express: "5.1.0" },
+  });
+  rmSync(dir, { recursive: true });
+});
+
 test("knows the language of a project with no package.json", async () => {
   // Outside the repository, which has a package.json of its own.
   const dir = mkdtempSync(join(tmpdir(), "loadken-profile-"));
