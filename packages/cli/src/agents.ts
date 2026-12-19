@@ -13,10 +13,15 @@ import { readJson } from "@loadken/core";
 export interface Agent {
   id: string;
   name: string;
-  /** Its folder, both in the project and for the user. */
-  folder: string;
+  /** Paths that show it is in use, in the project or in the user's home folder. */
+  detect: string[];
   /** Where the project's hooks go. */
   hooks: string;
+  /**
+   * How that file is laid out: Claude Code's, with groups of hooks for each event, or
+   * Antigravity's, with named hooks and the events of each.
+   */
+  layout: "claude" | "antigravity";
   note?: string;
 }
 
@@ -24,15 +29,26 @@ export const AGENTS: Agent[] = [
   {
     id: "claude-code",
     name: "Claude Code",
-    folder: ".claude",
+    detect: [".claude"],
     hooks: ".claude/settings.local.json",
+    layout: "claude",
   },
   {
     id: "codex",
     name: "Codex",
-    folder: ".codex",
+    detect: [".codex"],
     hooks: ".codex/hooks.json",
+    layout: "claude",
     note: "Codex asks you to approve new hooks: type /hooks in it.",
+  },
+  {
+    id: "antigravity",
+    name: "Antigravity",
+    // Not .agents alone: other agents keep their skills in .agents/skills too.
+    detect: [".agents/hooks.json", ".gemini/antigravity", ".gemini/antigravity-cli"],
+    hooks: ".agents/hooks.json",
+    layout: "antigravity",
+    note: "Antigravity loads hooks without asking; in agy, /hooks lists them.",
   },
 ];
 
@@ -44,6 +60,21 @@ interface HookGroup {
 interface Settings {
   hooks?: { [event: string]: HookGroup[] | undefined };
 }
+
+interface Handler {
+  type?: string;
+  command: string;
+  timeout?: number;
+}
+
+/** Antigravity's hooks.json: hook names, each with its events, each with its commands. */
+type NamedHooks = Record<string, { [event: string]: Handler[] | boolean | undefined }>;
+
+/** Loadken's entry in Antigravity's hooks.json. */
+const NAME = "loadken";
+
+/** Its SessionStart opens a conversation; PreInvocation, with invocationNum 0, is the prompt. */
+const ANTIGRAVITY_EVENTS = ["SessionStart", "PreInvocation"] as const;
 
 /**
  * The events Loadken answers: each prompt, to recommend skills, and the start of each session
@@ -102,15 +133,29 @@ export function refreshInstalled(): boolean {
 }
 
 /** Whether the agent seems to be in use, in the project or on the computer. */
-export const isDetected = (cwd: string, { folder }: Agent) =>
-  [cwd, homedir()].some((base) => existsSync(join(base, folder)));
+export const isDetected = (cwd: string, { detect }: Agent) =>
+  [cwd, homedir()].some((base) => detect.some((path) => existsSync(join(base, path))));
 
-export const isConnected = (cwd: string, { hooks }: Agent) =>
-  readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isLoadken) ?? false;
+const readNamed = (path: string) => readSettings(path) as NamedHooks;
 
-/** Whether the agent still runs Kynter's hook in this project. */
-export const runsKynter = (cwd: string, { hooks }: Agent) =>
-  readSettings(join(cwd, hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false;
+/** Antigravity's events where Loadken's entry runs Loadken. */
+const antigravityEvents = (cwd: string, { hooks }: Agent) => {
+  const ours = readNamed(join(cwd, hooks))[NAME] ?? {};
+  return ANTIGRAVITY_EVENTS.filter((event) => {
+    const handlers = ours[event];
+    return Array.isArray(handlers) && handlers.some(({ command }) => /loadken/i.test(command));
+  });
+};
+
+export const isConnected = (cwd: string, agent: Agent) =>
+  agent.layout === "antigravity"
+    ? antigravityEvents(cwd, agent).includes("PreInvocation")
+    : (readSettings(join(cwd, agent.hooks)).hooks?.UserPromptSubmit?.some(isLoadken) ?? false);
+
+/** Whether the agent still runs Kynter's hook in this project. Antigravity came after it. */
+export const runsKynter = (cwd: string, agent: Agent) =>
+  agent.layout === "claude" &&
+  (readSettings(join(cwd, agent.hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false);
 
 /**
  * Connected by an older Loadken: before 0.1.0-alpha.7 it did not answer the start of a session,
@@ -118,17 +163,50 @@ export const runsKynter = (cwd: string, { hooks }: Agent) =>
  */
 export const isOutdated = (cwd: string, agent: Agent) =>
   isConnected(cwd, agent) &&
-  !(
-    readSettings(join(cwd, agent.hooks)).hooks?.SessionStart?.some(
-      (group) => isLoadken(group) && group.matcher === SESSION_MATCHER,
-    ) ?? false
+  (agent.layout === "antigravity"
+    ? antigravityEvents(cwd, agent).length < ANTIGRAVITY_EVENTS.length
+    : !(
+        readSettings(join(cwd, agent.hooks)).hooks?.SessionStart?.some(
+          (group) => isLoadken(group) && group.matcher === SESSION_MATCHER,
+        ) ?? false
+      ));
+
+const write = (path: string, settings: object) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+};
+
+/**
+ * Antigravity's hooks.json: Loadken's own entry, with the other hooks left as they were. It runs
+ * commands through cmd.exe on Windows, where node and a quoted path work as they do in sh.
+ */
+function connectAntigravity(cwd: string, agent: Agent, enabled: boolean) {
+  const path = join(cwd, agent.hooks);
+  const settings = readNamed(path);
+  if (!enabled && !(NAME in settings)) return;
+  const { [NAME]: _, ...others } = settings;
+  const handler = {
+    type: "command",
+    command: `node "${install()}" hook --agent antigravity`,
+    timeout: 5,
+  };
+  write(
+    path,
+    enabled
+      ? {
+          ...others,
+          [NAME]: Object.fromEntries(ANTIGRAVITY_EVENTS.map((event) => [event, [handler]])),
+        }
+      : others,
   );
+}
 
 /**
  * Adds or removes Loadken's hooks and leaves the rest of the agent's settings as they were.
  * A hook left by Kynter goes either way.
  */
 export function connect(cwd: string, agent: Agent, enabled: boolean) {
+  if (agent.layout === "antigravity") return connectAntigravity(cwd, agent, enabled);
   const path = join(cwd, agent.hooks);
   const settings = readSettings(path);
   const others = (event: string) =>
@@ -153,6 +231,5 @@ export function connect(cwd: string, agent: Agent, enabled: boolean) {
     if (enabled || hooks[event]) hooks[event] = [...others(event), ...ours(event)];
   }
   settings.hooks = hooks;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+  write(path, settings);
 }

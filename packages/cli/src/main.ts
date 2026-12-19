@@ -16,7 +16,7 @@ Commands:
   hook           Recommend skills for a prompt. Agents run it: it reads JSON from stdin
 
 Options:
-  --agents       Agents to connect without asking: claude-code,codex
+  --agents       Agents to connect without asking: claude-code,codex,antigravity
   --agent        With hook: the agent that runs it, claude-code by default
   -v, --version  Print the version
   -h, --help     Show this help`;

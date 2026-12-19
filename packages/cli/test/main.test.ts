@@ -300,6 +300,46 @@ test("a project connected by an older Loadken gets the current hooks", async () 
   }
 });
 
+test("connects Antigravity: its own entry in .agents/hooks.json, and its contract", async () => {
+  const folder = join(dir, "antigravity-project");
+  const settings = join(folder, ".agents/hooks.json");
+  await Bun.write(join(folder, "package.json"), '{"dependencies":{"react":"^19"}}');
+  const mine = { PostToolUse: [{ matcher: "run_command", hooks: [{ command: "node lint.js" }] }] };
+  await Bun.write(settings, JSON.stringify({ "my-linter": mine }));
+
+  const run = loadken(["--agents", "antigravity"], undefined, folder);
+  expect(run.code).toBe(0);
+  expect(run.stdout).toContain("Antigravity loads hooks without asking");
+  const file = await Bun.file(settings).json();
+  expect(file["my-linter"]).toEqual(mine);
+  const handler = {
+    type: "command",
+    command: expect.stringMatching(/loadken\.mjs" hook --agent antigravity$/),
+    timeout: 5,
+  };
+  expect(file.loadken).toEqual({ SessionStart: [handler], PreInvocation: [handler] });
+  // Once connected, it is left alone.
+  expect(loadken([], undefined, folder).stdout).toContain(" Antigravity ");
+  expect(loadken([], undefined, folder).stdout).not.toContain("Updated");
+
+  const prompt = (invocationNum: number) =>
+    loadken(["hook", "--agent", "antigravity"], {
+      hookEventName: "PreInvocation",
+      lastUserInput: "Haz el formulario de contacto",
+      cwd: folder,
+      conversationId: "c1",
+      invocationNum,
+    });
+  const output = JSON.parse(prompt(0).stdout);
+  expect(Object.keys(output)).toEqual(["injectSteps"]);
+  expect(output.injectSteps[0].systemMessage.systemMessage).toContain("react-forms");
+  expect(prompt(1)).toMatchObject({ code: 0, stdout: "{}" });
+
+  // Off again: only its entry goes.
+  expect(loadken(["--agents", "claude-code"], undefined, folder).code).toBe(0);
+  expect(await Bun.file(settings).json()).toEqual({ "my-linter": mine });
+});
+
 test("connects the chosen agents and keeps their other settings", async () => {
   const claude = join(project, ".claude/settings.local.json");
   const codex = join(project, ".codex/hooks.json");

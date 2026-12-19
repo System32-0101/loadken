@@ -57,9 +57,47 @@ const claudeCode: Adapter = {
   },
 };
 
+/**
+ * Antigravity: SessionStart and PreInvocation, camelCase in, strict protojson out. It has no prompt
+ * event: PreInvocation runs before each call to the model, and the first of a turn has
+ * invocationNum 0. SessionStart runs once, when a conversation opens: after a compaction or on
+ * resuming Antigravity sends nothing, and what Loadken injected stays in the conversation's history.
+ */
+const antigravity: Adapter = {
+  parse: (input) => {
+    const workspace = Array.isArray(input.workspacePaths) ? text(input.workspacePaths[0]) : "";
+    const cwd = text(input.cwd) || workspace;
+    if (input.hookEventName === "SessionStart") {
+      return { kind: "start", prompt: "", cwd, replayed: false };
+    }
+    if (input.hookEventName === "PreInvocation" && (input.invocationNum ?? 0) === 0) {
+      return { kind: "prompt", prompt: text(input.lastUserInput), cwd, replayed: false };
+    }
+    return null;
+  },
+  // Any key Antigravity does not know makes it drop the whole answer without a word: only
+  // injectSteps. With nothing to say, an empty object, which is valid JSON.
+  render: (event, { context, message }) =>
+    JSON.stringify(
+      event && context
+        ? {
+            injectSteps: [
+              {
+                systemMessage: {
+                  systemMessage: context,
+                  ...(message && { metadata: { user_markdown: message } }),
+                },
+              },
+            ],
+          }
+        : {},
+    ),
+};
+
 export const ADAPTERS: Record<string, Adapter> = {
   "claude-code": claudeCode,
   codex: claudeCode,
+  antigravity,
 };
 
 export function adapterFor(agent = "claude-code"): Adapter {
