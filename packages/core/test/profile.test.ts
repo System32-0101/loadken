@@ -82,6 +82,29 @@ test("knows the language of a project with no package.json", async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("does not take the stack of a package.json in a folder above the project", async () => {
+  // Such as ~/projects/package.json, with the projects in folders inside it.
+  const parent = mkdtempSync(join(tmpdir(), "loadken-parent-"));
+  await Bun.write(join(parent, "package.json"), '{"dependencies":{"react":"^19"}}');
+
+  // A Python project, with no package.json of its own.
+  await Bun.write(join(parent, "api/pyproject.toml"), '[project]\nname = "api"\n');
+  expect(projectTechnologies(profileProject(join(parent, "api")))).toEqual(new Set(["python"]));
+
+  // An empty project, in a repository of its own.
+  await Bun.write(join(parent, "empty/.git/HEAD"), "ref: refs/heads/main\n");
+  expect(profileProject(join(parent, "empty"))).toEqual({
+    packageManager: null,
+    dependencies: {},
+    signals: [],
+  });
+
+  // A folder in a JavaScript repository still belongs to it.
+  await Bun.write(join(parent, "src/.keep"), "");
+  expect(Object.keys(profileProject(join(parent, "src")).dependencies)).toEqual(["react"]);
+  rmSync(parent, { recursive: true, force: true });
+});
+
 test("finds other languages in the repository, such as a Python API next to the web app", () => {
   expect(profileProject(join(fixtures, "next-fastapi")).signals).toContain("python");
   expect(profileProject(join(fixtures, "next-shop")).signals).not.toContain("python");

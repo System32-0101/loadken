@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { readJson } from "./json.ts";
 import { directDependencies, lockfiles, type Versions, type Workspaces } from "./lockfiles.ts";
 
@@ -62,12 +63,42 @@ function detectLanguages(dir: string): string[] {
   );
 }
 
+const samePath = (a: string, b: string) =>
+  process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+
+/** The full path: Windows may give the short one, such as C:\Users\SYSTEM~1 for the temp folder. */
+const fullPath = (path: string) => {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return resolve(path);
+  }
+};
+
+/**
+ * The closest folder, from `from` up, with one of `files`. It stops at the root of the repository,
+ * the folder with .git, and below the user's home folder: a package.json there or above belongs to
+ * no project, and an empty or Python project must not take the stack of one.
+ */
 function findUp(from: string, files: readonly string[]): string | null {
-  for (let dir = from; ; dir = dirname(dir)) {
+  const start = fullPath(from);
+  const home = fullPath(homedir());
+  for (let dir = start; ; dir = dirname(dir)) {
+    if (samePath(dir, home) && !samePath(dir, start)) return null;
     if (files.some((file) => existsSync(join(dir, file)))) return dir;
-    if (dir === dirname(dir)) return null;
+    if (existsSync(join(dir, ".git")) || dir === dirname(dir)) return null;
   }
 }
+
+/** Whether the folder itself has the manifest of a language other than JavaScript. */
+const hasOtherManifest = (dir: string) => {
+  try {
+    const files = readdirSync(dir);
+    return LANGUAGES.some(({ files: pattern }) => files.some((name) => pattern.test(name)));
+  } catch {
+    return false;
+  }
+};
 
 function detectSignals(dir: string, dependencies: Versions): string[] {
   const signals = SIGNALS.filter(
@@ -87,7 +118,11 @@ function detectSignals(dir: string, dependencies: Versions): string[] {
 
 /** Describes the project at `cwd`. At the root of a monorepo, all its packages together. */
 export function profileProject(cwd: string): ProjectProfile {
-  const packageDir = findUp(cwd, ["package.json"]);
+  // A Python or Go project inside a folder with a package.json is not that folder's Node project.
+  const packageDir =
+    !existsSync(join(cwd, "package.json")) && hasOtherManifest(cwd)
+      ? null
+      : findUp(cwd, ["package.json"]);
   // A project with no Node, such as a Django or Go one, still has a language.
   if (!packageDir) return { packageManager: null, dependencies: {}, signals: detectLanguages(cwd) };
 
