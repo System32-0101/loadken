@@ -7,8 +7,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { readJson } from "@loadken/core";
+import type { Scope } from "./essentials.ts";
 
 export interface Agent {
   id: string;
@@ -17,6 +18,8 @@ export interface Agent {
   detect: string[];
   /** Where the project's hooks go. */
   hooks: string;
+  /** Where the hooks for all the user's projects go. */
+  userHooks: () => string;
   /**
    * How that file is laid out: Claude Code's, with groups of hooks for each event, or
    * Antigravity's, with named hooks and the events of each.
@@ -31,6 +34,7 @@ export const AGENTS: Agent[] = [
     name: "Claude Code",
     detect: [".claude"],
     hooks: ".claude/settings.local.json",
+    userHooks: () => join(homedir(), ".claude", "settings.json"),
     layout: "claude",
   },
   {
@@ -38,6 +42,8 @@ export const AGENTS: Agent[] = [
     name: "Codex",
     detect: [".codex"],
     hooks: ".codex/hooks.json",
+    // Codex keeps its user settings in CODEX_HOME, ~/.codex unless it is set.
+    userHooks: () => join(process.env.CODEX_HOME || join(homedir(), ".codex"), "hooks.json"),
     layout: "claude",
     note: "Codex asks you to approve new hooks: type /hooks in it.",
   },
@@ -47,6 +53,8 @@ export const AGENTS: Agent[] = [
     // Not .agents alone: other agents keep their skills in .agents/skills too.
     detect: [".agents/hooks.json", ".gemini/antigravity", ".gemini/antigravity-cli"],
     hooks: ".agents/hooks.json",
+    // The app, the IDE and agy all read it.
+    userHooks: () => join(homedir(), ".gemini", "config", "hooks.json"),
     layout: "antigravity",
     note: "Antigravity loads hooks without asking; in agy, /hooks lists them.",
   },
@@ -92,7 +100,7 @@ const runs =
   (pattern: RegExp) =>
   ({ hooks }: HookGroup) =>
     hooks.some(({ command }) => pattern.test(command));
-const isLoadken = runs(/loadken.* hook$/i);
+const isLoadken = runs(/loadken.* hook( --global)?$/i);
 /** Kynter was Loadken's name before 0.1.0-alpha.3. */
 const isKynter = runs(/kynter.* hook$/i);
 
@@ -138,38 +146,60 @@ export const isDetected = (cwd: string, { detect }: Agent) =>
 
 const readNamed = (path: string) => readSettings(path) as NamedHooks;
 
+/** The agent's hooks file for this project, or for all the user's projects. */
+export const hooksFile = (cwd: string, agent: Agent, scope: Scope = "project") =>
+  scope === "computer" ? agent.userHooks() : join(cwd, agent.hooks);
+
 /** Antigravity's events where Loadken's entry runs Loadken. */
-const antigravityEvents = (cwd: string, { hooks }: Agent) => {
-  const ours = readNamed(join(cwd, hooks))[NAME] ?? {};
+const antigravityEvents = (path: string) => {
+  const ours = readNamed(path)[NAME] ?? {};
   return ANTIGRAVITY_EVENTS.filter((event) => {
     const handlers = ours[event];
     return Array.isArray(handlers) && handlers.some(({ command }) => /loadken/i.test(command));
   });
 };
 
-export const isConnected = (cwd: string, agent: Agent) =>
-  agent.layout === "antigravity"
-    ? antigravityEvents(cwd, agent).includes("PreInvocation")
-    : (readSettings(join(cwd, agent.hooks)).hooks?.UserPromptSubmit?.some(isLoadken) ?? false);
+export function isConnected(cwd: string, agent: Agent, scope: Scope = "project") {
+  const path = hooksFile(cwd, agent, scope);
+  return agent.layout === "antigravity"
+    ? antigravityEvents(path).includes("PreInvocation")
+    : (readSettings(path).hooks?.UserPromptSubmit?.some(isLoadken) ?? false);
+}
+
+/**
+ * Whether the project has hooks of its own for the agent. The agent runs those and the user's
+ * both, so the user's stay silent there. In the home folder Codex's two files are one.
+ */
+export const hasOwnHooks = (cwd: string, agent: Agent) =>
+  resolve(hooksFile(cwd, agent)) !== resolve(agent.userHooks()) && isConnected(cwd, agent);
 
 /** Whether the agent still runs Kynter's hook in this project. Antigravity came after it. */
 export const runsKynter = (cwd: string, agent: Agent) =>
   agent.layout === "claude" &&
-  (readSettings(join(cwd, agent.hooks)).hooks?.UserPromptSubmit?.some(isKynter) ?? false);
+  (readSettings(hooksFile(cwd, agent)).hooks?.UserPromptSubmit?.some(isKynter) ?? false);
 
 /**
  * Connected by an older Loadken: before 0.1.0-alpha.7 it did not answer the start of a session,
- * and 0.1.0-alpha.7 answered every start, resumed sessions included.
+ * and 0.1.0-alpha.7 answered every start, resumed sessions included. Hooks for all the user's
+ * projects came later, so only the project's can be.
  */
 export const isOutdated = (cwd: string, agent: Agent) =>
   isConnected(cwd, agent) &&
   (agent.layout === "antigravity"
-    ? antigravityEvents(cwd, agent).length < ANTIGRAVITY_EVENTS.length
+    ? antigravityEvents(hooksFile(cwd, agent)).length < ANTIGRAVITY_EVENTS.length
     : !(
-        readSettings(join(cwd, agent.hooks)).hooks?.SessionStart?.some(
+        readSettings(hooksFile(cwd, agent)).hooks?.SessionStart?.some(
           (group) => isLoadken(group) && group.matcher === SESSION_MATCHER,
         ) ?? false
       ));
+
+/** The command the agent runs. Hooks for all projects say so, to give way to a project's own. */
+const command = (agent: Agent, scope: Scope) =>
+  [
+    `node "${install()}" hook`,
+    ...(agent.layout === "antigravity" ? ["--agent antigravity"] : []),
+    ...(scope === "computer" ? ["--global"] : []),
+  ].join(" ");
 
 const write = (path: string, settings: object) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -180,16 +210,11 @@ const write = (path: string, settings: object) => {
  * Antigravity's hooks.json: Loadken's own entry, with the other hooks left as they were. It runs
  * commands through cmd.exe on Windows, where node and a quoted path work as they do in sh.
  */
-function connectAntigravity(cwd: string, agent: Agent, enabled: boolean) {
-  const path = join(cwd, agent.hooks);
+function connectAntigravity(path: string, agent: Agent, enabled: boolean, scope: Scope) {
   const settings = readNamed(path);
   if (!enabled && !(NAME in settings)) return;
   const { [NAME]: _, ...others } = settings;
-  const handler = {
-    type: "command",
-    command: `node "${install()}" hook --agent antigravity`,
-    timeout: 5,
-  };
+  const handler = { type: "command", command: command(agent, scope), timeout: 5 };
   write(
     path,
     enabled
@@ -203,11 +228,11 @@ function connectAntigravity(cwd: string, agent: Agent, enabled: boolean) {
 
 /**
  * Adds or removes Loadken's hooks and leaves the rest of the agent's settings as they were.
- * A hook left by Kynter goes either way.
+ * A hook left by Kynter goes either way. With scope "computer", in the file for all projects.
  */
-export function connect(cwd: string, agent: Agent, enabled: boolean) {
-  if (agent.layout === "antigravity") return connectAntigravity(cwd, agent, enabled);
-  const path = join(cwd, agent.hooks);
+export function connect(cwd: string, agent: Agent, enabled: boolean, scope: Scope = "project") {
+  const path = hooksFile(cwd, agent, scope);
+  if (agent.layout === "antigravity") return connectAntigravity(path, agent, enabled, scope);
   const settings = readSettings(path);
   const others = (event: string) =>
     (settings.hooks?.[event] ?? []).filter((group) => !isLoadken(group) && !isKynter(group));
@@ -216,13 +241,13 @@ export function connect(cwd: string, agent: Agent, enabled: boolean) {
   );
   if (!enabled && !hasOurs) return;
 
-  const command = enabled ? `node "${install()}" hook` : "";
+  const run = enabled ? command(agent, scope) : "";
   const ours = (event: string): HookGroup[] =>
     enabled
       ? [
           {
             ...(event === "SessionStart" && { matcher: SESSION_MATCHER }),
-            hooks: [{ type: "command", command, timeout: 5 }],
+            hooks: [{ type: "command", command: run, timeout: 5 }],
           },
         ]
       : [];

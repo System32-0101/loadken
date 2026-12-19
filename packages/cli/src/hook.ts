@@ -10,6 +10,7 @@ import {
 } from "@loadken/core";
 import { type LocalSkill, localSkills } from "@loadken/providers";
 import { type Answer, adapterFor, type HookEvent } from "./adapters.ts";
+import { AGENTS, hasOwnHooks } from "./agents.ts";
 import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
 import { newerVersion, updateNotice } from "./update.ts";
@@ -284,13 +285,19 @@ export function answer({ kind, prompt, cwd, replayed }: HookEvent): Answer {
   return replayed ? SILENT : sessionStart(cwd);
 }
 
-/** Answers the hook of `agent`, given what it sent on stdin. */
-export function hook(input: Record<string, unknown>, agent?: string): string {
+/**
+ * Answers the hook of `agent`, given what it sent on stdin. A hook for all the user's projects
+ * (`global`) says nothing in a project that has its own: the agent runs both.
+ */
+export function hook(input: Record<string, unknown>, agent = "claude-code", global = false) {
   const adapter = adapterFor(agent);
   const event = adapter.parse(input);
   // Agents leave cwd out when a session has no folder: the hook runs in theirs.
   const normalized = event && { ...event, cwd: event.cwd || process.cwd() };
-  return adapter.render(normalized, normalized ? answer(normalized) : SILENT);
+  const connected = AGENTS.find(({ id }) => id === agent);
+  const isShadowed =
+    global && normalized !== null && connected && hasOwnHooks(normalized.cwd, connected);
+  return adapter.render(normalized, normalized && !isShadowed ? answer(normalized) : SILENT);
 }
 
 function promptSubmit(prompt: string, cwd: string): Answer {

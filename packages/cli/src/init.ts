@@ -1,9 +1,13 @@
+import { homedir } from "node:os";
+import { relative } from "node:path";
 import { profileProject, projectTechnologies } from "@loadken/core";
 import { localSkills } from "@loadken/providers";
 import pkg from "../package.json" with { type: "json" };
 import {
   AGENTS,
+  type Agent,
   connect,
+  hooksFile,
   isConnected,
   isDetected,
   isOutdated,
@@ -195,18 +199,40 @@ async function askProjectEssentials(cwd: string): Promise<string[] | null> {
   return chosen && [...current.filter((name) => !isOption(name)), ...chosen];
 }
 
-async function connectAgents(cwd: string, chosen: string[]) {
+/** Where the hooks of the agent go, said the short way: from the project, or from the home folder. */
+const hooksSaid = (cwd: string, agent: Agent, scope: Scope) =>
+  scope === "computer"
+    ? `~/${relative(homedir(), hooksFile(cwd, agent, scope)).replaceAll("\\", "/")}`
+    : agent.hooks;
+
+/** Asks whether the agents work in this project or in all the user's projects. */
+const askScope = (initial: Scope = "project") =>
+  pick<Scope>(
+    "Where should Loadken work?",
+    [
+      { value: "project", label: "This project", hint: "its hooks go in this project" },
+      { value: "computer", label: "All your projects", hint: "its hooks go in your home folder" },
+    ],
+    initial,
+  );
+
+async function connectAgents(cwd: string, chosen: string[], scope: Scope = "project") {
   console.log();
   for (const agent of AGENTS) {
     const enabled = chosen.includes(agent.id);
-    connect(cwd, agent, enabled);
-    if (enabled) await printMarked(agent.name, `connected  ${dim(agent.hooks)}`);
+    connect(cwd, agent, enabled, scope);
+    if (enabled) await printMarked(agent.name, `connected  ${dim(hooksSaid(cwd, agent, scope))}`);
     if (enabled && agent.note) console.log(`  ${agent.note}`);
   }
+  const off = scope === "computer" ? "outside the projects that connect it" : "in this project";
+  const keepOut =
+    scope === "project"
+      ? `\n  ${dim("These files point to Loadken on this computer: keep them out of git.")}`
+      : `\n  ${dim("A project connected on its own keeps its hooks: those run there instead.")}`;
   console.log(
     chosen.length
-      ? `\n  Open a new session and write any prompt.\n  ${dim("These files point to Loadken on this computer: keep them out of git.")}\n`
-      : "  Loadken is off in this project.\n",
+      ? `\n  Open a new session${scope === "computer" ? " in any project" : ""} and write any prompt.${keepOut}\n`
+      : `  Loadken is off ${off}.\n`,
   );
 }
 
@@ -217,28 +243,41 @@ async function setUp(cwd: string) {
   const detected = AGENTS.filter((agent) => isDetected(cwd, agent)).map(({ id }) => id);
   const agents = await askAgents(cwd, detected);
   if (!agents) return nothingChanged();
+  const scope = agents.length ? await askScope() : "project";
+  if (!scope) return nothingChanged();
 
-  if (agents.length && !hasProjectConfig(cwd)) {
+  // For all projects, the choice is the user's; a loadken.json from the repository still wins.
+  if (agents.length && (scope === "computer" || !hasProjectConfig(cwd))) {
     const config = loadConfig(cwd);
     const use = await askUse(config);
     if (!use) return nothingChanged();
     const isSame = use.ask === config.ask && String(use.sources) === String(config.sources);
-    if (!isSame) saveProjectConfig(cwd, use);
+    if (scope === "computer") saveUserConfig(use);
+    else if (!isSame) saveProjectConfig(cwd, use);
   }
   if (agents.length) {
     await setUpEssentials(cwd);
     await setUpAlways(cwd);
   }
-  await connectAgents(cwd, agents);
+  await connectAgents(cwd, agents, scope);
 }
+
+/** The agents connected in this project, and those connected for all the user's projects. */
+const connectedIn = (cwd: string, scope: Scope) =>
+  AGENTS.filter((agent) => isConnected(cwd, agent, scope)).map(({ id }) => id);
 
 /** Later runs: shows how Loadken is set up and lets the user change it. */
 async function manage(cwd: string) {
   const config = loadConfig(cwd);
   const { ask, sources, always, essentials } = config;
-  const connected = AGENTS.filter((agent) => isConnected(cwd, agent)).map(({ id }) => id);
+  const connected = connectedIn(cwd, "project");
+  const everywhere = connectedIn(cwd, "computer");
   const agents = AGENTS.map(({ id, name }) =>
-    connected.includes(id) ? mark(` ${name} `) : dim(`${name} (off)`),
+    connected.includes(id)
+      ? mark(` ${name} `)
+      : everywhere.includes(id)
+        ? `${mark(` ${name} `)} ${dim("(all your projects)")}`
+        : dim(`${name} (off)`),
   );
   printFact("Agents", agents.join("  "));
   printFact("Choice", ask ? "asks which skills to use" : "the agent chooses");
@@ -257,8 +296,9 @@ async function manage(cwd: string) {
     { value: "settings", label: "Settings" },
   ]);
   if (change === "agents") {
-    const chosen = await askAgents(cwd, connected);
-    return chosen ? connectAgents(cwd, chosen) : nothingChanged();
+    const scope = await askScope(connected.length || !everywhere.length ? "project" : "computer");
+    const chosen = scope && (await askAgents(cwd, scope === "project" ? connected : everywhere));
+    return scope && chosen ? connectAgents(cwd, chosen, scope) : nothingChanged();
   }
   if (change === "settings") {
     const use = await askUse(config);
@@ -274,8 +314,11 @@ async function manage(cwd: string) {
   console.log();
 }
 
-/** Sets Loadken up in the project at `cwd`, or manages it there. Given agents are not asked for. */
-export async function init(cwd: string, given?: string[]) {
+/**
+ * Sets Loadken up in the project at `cwd`, or manages it there. Given agents are not asked for,
+ * and `global` connects them for all the user's projects.
+ */
+export async function init(cwd: string, given?: string[], global = false) {
   // The hooks run a copy of this file, which has to be the bundle: the source imports others.
   if (/\.[cm]?tsx?$/.test(process.argv[1] ?? "")) {
     throw new Error(
@@ -300,7 +343,10 @@ export async function init(cwd: string, given?: string[]) {
   // Hooks from before 0.1.0-alpha.8 open no session, or also the resumed ones.
   const updated = AGENTS.filter((agent) => isOutdated(cwd, agent));
   for (const agent of updated) connect(cwd, agent, true);
-  const isSetUp = AGENTS.some((agent) => isConnected(cwd, agent));
+  if (global && !given) throw new Error("--global connects the agents given with --agents");
+  const isSetUp = AGENTS.some(
+    (agent) => isConnected(cwd, agent) || isConnected(cwd, agent, "computer"),
+  );
   if (!given && !isSetUp && !process.stdin.isTTY) {
     throw new Error("Choose the agents with --agents: there is no terminal to ask in");
   }
@@ -321,7 +367,7 @@ export async function init(cwd: string, given?: string[]) {
     for (const { note } of updated) if (note) console.log(`  ${note}`);
   }
 
-  if (given) await connectAgents(cwd, given);
+  if (given) await connectAgents(cwd, given, global ? "computer" : "project");
   else if (isSetUp) await manage(cwd);
   else await setUp(cwd);
 }

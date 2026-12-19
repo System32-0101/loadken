@@ -4,15 +4,15 @@
 
 The repository has a code graph built by [graphify](https://github.com/Graphify-Labs/graphify): a local pass over the code, with no LLM and no tokens. Ask it before you search or read files to find where something lives:
 
-| Command                                     | Answers                                |
-| ------------------------------------------- | -------------------------------------- |
-| `python -m graphify def <name>`             | Where it is defined, as `file:line`    |
-| `python -m graphify callers <name>`         | Every call site into it                |
-| `python -m graphify callees <name>`         | What it calls                          |
-| `python -m graphify chain <from> <to>`      | The call path between two functions    |
-| `python -m graphify importers <file>`       | The files that import it               |
-| `python -m graphify tests <name>`           | The test files that exercise it        |
-| `python -m graphify outline <file>`         | The file's symbols with line numbers   |
+| Command                                | Answers                              |
+| -------------------------------------- | ------------------------------------ |
+| `python -m graphify def <name>`        | Where it is defined, as `file:line`  |
+| `python -m graphify callers <name>`    | Every call site into it              |
+| `python -m graphify callees <name>`    | What it calls                        |
+| `python -m graphify chain <from> <to>` | The call path between two functions  |
+| `python -m graphify importers <file>`  | The files that import it             |
+| `python -m graphify tests <name>`      | The test files that exercise it      |
+| `python -m graphify outline <file>`    | The file's symbols with line numbers |
 
 Prefer these exact lookups to `graphify query`, which returns many loosely related nodes. Read raw files only for the lines they point to, and put this rule in the prompt of every subagent that explores code.
 

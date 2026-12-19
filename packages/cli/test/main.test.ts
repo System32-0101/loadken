@@ -340,6 +340,55 @@ test("connects Antigravity: its own entry in .agents/hooks.json, and its contrac
   expect(await Bun.file(settings).json()).toEqual({ "my-linter": mine });
 });
 
+test("connects once for all projects, and gives way to a project's own hooks", async () => {
+  const folder = join(dir, "global-project");
+  await Bun.write(join(folder, "package.json"), '{"dependencies":{"react":"^19"}}');
+  const user = join(dir, "home/.claude/settings.json");
+  const antigravity = join(dir, "home/.gemini/config/hooks.json");
+  await Bun.write(user, JSON.stringify({ model: "opus" }));
+
+  const run = loadken(["--agents", "claude-code,antigravity", "--global"], undefined, folder);
+  expect(run.code).toBe(0);
+  expect(run.stdout).toContain("~/.claude/settings.json");
+  expect(run.stdout).toContain("in any project");
+  const settings = await Bun.file(user).json();
+  expect(settings.model).toBe("opus");
+  expect(settings.hooks.UserPromptSubmit[0].hooks[0].command).toMatch(
+    /loadken\.mjs" hook --global$/,
+  );
+  expect(settings.hooks.SessionStart[0].matcher).toBe("startup|clear|compact");
+  expect((await Bun.file(antigravity).json()).loadken.PreInvocation[0].command).toMatch(
+    /hook --agent antigravity --global$/,
+  );
+  // Nothing goes in the project.
+  expect(await Bun.file(join(folder, ".claude/settings.local.json")).exists()).toBe(false);
+
+  // Any project now shows it as set up.
+  const status = loadken([], undefined, folder).stdout;
+  expect(status).toContain("(all your projects)");
+  expect(status).not.toContain("Claude Code (off)");
+
+  const global = (prompt: string) => loadken(["hook", "--global"], { prompt, cwd: folder }).stdout;
+  expect(global("Haz el formulario de contacto")).toContain("react-forms");
+
+  // Connected on its own too: the agent runs both hooks, and only the project's speaks.
+  expect(loadken(["--agents", "claude-code"], undefined, folder).code).toBe(0);
+  expect(global("Haz el formulario de contacto")).toBe("");
+  expect(loadken(["hook"], { prompt: "Haz el formulario", cwd: folder }).stdout).toContain(
+    "react-forms",
+  );
+
+  // Off for all projects: only Loadken's hooks go.
+  expect(loadken(["--agents", "", "--global"], undefined, folder).code).toBe(0);
+  const after = await Bun.file(user).json();
+  expect(after.model).toBe("opus");
+  expect(after.hooks.UserPromptSubmit).toEqual([]);
+  expect(await Bun.file(antigravity).json()).toEqual({});
+  await rm(user);
+  await rm(antigravity);
+  expect(loadken(["--global"], undefined, folder).code).toBe(1);
+});
+
 test("connects the chosen agents and keeps their other settings", async () => {
   const claude = join(project, ".claude/settings.local.json");
   const codex = join(project, ".codex/hooks.json");
