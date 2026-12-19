@@ -21,6 +21,12 @@ coverage/
 # Local tooling
 .claude/settings.local.json
 .claude/p32-track.state.json
+
+# graphify: the code graph and the skill, installed on each computer
+graphify-out/
+.agents/skills/
+.claude/skills/
+skills-lock.json
 CLAUDE.local.md
 .DS_Store
 Thumbs.db

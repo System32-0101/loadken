@@ -1,5 +1,25 @@
 # Loadken
 
+## Code graph (graphify)
+
+The repository has a code graph built by [graphify](https://github.com/Graphify-Labs/graphify): a local pass over the code, with no LLM and no tokens. Ask it before you search or read files to find where something lives:
+
+| Command                                     | Answers                                |
+| ------------------------------------------- | -------------------------------------- |
+| `python -m graphify def <name>`             | Where it is defined, as `file:line`    |
+| `python -m graphify callers <name>`         | Every call site into it                |
+| `python -m graphify callees <name>`         | What it calls                          |
+| `python -m graphify chain <from> <to>`      | The call path between two functions    |
+| `python -m graphify importers <file>`       | The files that import it               |
+| `python -m graphify tests <name>`           | The test files that exercise it        |
+| `python -m graphify outline <file>`         | The file's symbols with line numbers   |
+
+Prefer these exact lookups to `graphify query`, which returns many loosely related nodes.
+
+After changing code, run `python -m graphify update .` (about 3 seconds). `graphify-out/` is local and stays out of git. Don't run the semantic pass (`/graphify` over documents): it costs tokens, and the docs live in GitBook.
+
+On a new computer: `python -m pip install graphifyy`, then `npx skills add Graphify-Labs/graphify --skill graphify --yes`, then `python -m graphify update .`.
+
 ## Documentation lives in GitBook
 
 User documentation, the changelog and the roadmap are published in GitBook, not in this repository: the `docs/` folder stays empty.
