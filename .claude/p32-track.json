@@ -1,0 +1,40 @@
+{
+  "workspaceId": "6a64dfa8c256cdb7315f9163",
+  "projectId": "6b1323d8c6f8e3245d2d8125",
+  "projectName": "Loadken",
+  "statuses": {
+    "todo": "todo",
+    "inProgress": "in_progress",
+    "review": "6b26c9a9acebd15c1c99f647",
+    "done": "done"
+  },
+  "teams": [
+    {
+      "id": "6b1323dec6f8e3245d2d8126",
+      "name": "Core",
+      "category": "dev",
+      "paths": ["packages/core/**", "packages/providers/**", "packages/taxonomy/**"]
+    },
+    {
+      "id": "6b1323dfc6f8e3245d2d8127",
+      "name": "Integraciones",
+      "category": "dev",
+      "paths": ["packages/cli/**", "packages/mcp-server/**"]
+    },
+    {
+      "id": "6b1323e0c6f8e3245d2d8128",
+      "name": "Evaluación y taxonomía",
+      "category": "ai",
+      "paths": ["eval/**"]
+    },
+    {
+      "id": "6b13dce9c6f8e3245d2d815c",
+      "name": "Frontend",
+      "category": "dev",
+      "paths": ["loadken-web/**"]
+    }
+  ],
+  "assignSelf": false,
+  "memberId": null,
+  "language": "es"
+}
