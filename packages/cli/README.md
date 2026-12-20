@@ -12,7 +12,7 @@ Loadken reads your project and your prompt, and gives your coding agent the skil
 <a href="https://www.npmjs.com/package/loadken"><img src="https://img.shields.io/npm/dm/loadken?style=flat-square&color=fbff28" alt="npm downloads"></a>
 <a href="https://github.com/System32-0101/loadken/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/System32-0101/loadken/ci.yml?branch=main&style=flat-square&label=CI" alt="CI"></a>
 <a href="https://www.npmjs.com/package/loadken"><img src="https://img.shields.io/node/v/loadken?style=flat-square&color=101312" alt="Node version"></a>
-<a href="https://dmrstudio.gitbook.io/loadken/docs/help/common-questions/which-agents-does-loadken-work-with"><img src="https://img.shields.io/badge/works_with-Claude_Code_%C2%B7_Codex-101312?style=flat-square" alt="Works with Claude Code and Codex"></a>
+<a href="https://dmrstudio.gitbook.io/loadken/docs/help/common-questions/which-agents-does-loadken-work-with"><img src="https://img.shields.io/badge/works_with-Claude_Code_%C2%B7_Codex_%C2%B7_Antigravity-101312?style=flat-square" alt="Works with Claude Code, Codex and Antigravity"></a>
 <a href="https://github.com/System32-0101/loadken/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--MIT-101312?style=flat-square" alt="License: FSL-1.1-MIT"></a>
 
 [Website](https://loadken.dmrstudio.dev) · [Docs](https://dmrstudio.gitbook.io/loadken/docs) · [GitHub](https://github.com/System32-0101/loadken) · [Changelog](https://dmrstudio.gitbook.io/loadken/docs/changelog)
@@ -93,8 +93,9 @@ Each one was read in full, scripts included, and checked against the security au
 | ----------- | --------------------------------------------- |
 | Claude Code | Works                                         |
 | Codex       | Set up from its documentation, not tested yet |
+| Antigravity | Set up from its documentation, not tested yet |
 
-Loadken adds a `UserPromptSubmit` hook and a `SessionStart` hook to `.claude/settings.local.json` or `.codex/hooks.json`, and leaves the rest of the file as it was.
+Loadken adds a `UserPromptSubmit` hook and a `SessionStart` hook to `.claude/settings.local.json` or `.codex/hooks.json`. In Antigravity (the app, the IDE and `agy`) it adds a `loadken` hook with `SessionStart` and `PreInvocation` to `.agents/hooks.json`. It leaves the rest of each file as it was.
 
 ## Settings
 
