@@ -114,6 +114,10 @@ test("reads files and input saved with a byte order mark, as Windows PowerShell 
 
 test("sources limits where suggestions come from", async () => {
   const config = join(project, "loadken.json");
+  // skills.sh is searched only when the user chooses it.
+  expect(context("Add a form")).toContain("react-forms");
+  expect(context("Add a form")).not.toContain("search");
+  await Bun.write(config, '{ "sources": ["computer", "skills.sh"] }');
   expect(context("Add a form")).toContain("search");
 
   // react-forms is installed on the computer, not in the project.
@@ -411,7 +415,8 @@ test("connects the chosen agents and keeps their other settings", async () => {
   // Once set up, running it again shows how.
   const status = loadken([], undefined, project).stdout;
   expect(status).toContain("Codex (off)");
-  expect(status).toContain("project, computer, skills.sh");
+  expect(status).toContain("project, computer");
+  expect(status).not.toContain("skills.sh");
 
   // npx runs Loadken from a temporary folder: the hook must work without it.
   await rm(join(dir, "main.js"));

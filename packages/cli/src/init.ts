@@ -40,7 +40,7 @@ import { type Choice, choose, dim, link, mark, pick, printFact, printMarked } fr
 const SOURCE_HINTS: Record<Source, string> = {
   project: "skills in this repository",
   computer: "skills you installed for all your projects",
-  "skills.sh": "skills you could install",
+  "skills.sh": "skills you could install: anyone can publish there, so read them first",
 };
 
 async function askAgents(cwd: string, initial: string[]): Promise<string[] | null> {

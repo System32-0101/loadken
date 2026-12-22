@@ -6,6 +6,12 @@ import { readJson } from "@loadken/core";
 export const SOURCES = ["project", "computer", "skills.sh"] as const;
 export type Source = (typeof SOURCES)[number];
 
+/**
+ * skills.sh is left out: its install counts and audits don't stop malicious skills (JFrog,
+ * December 2026), so searching there is the user's choice.
+ */
+const DEFAULT_SOURCES: readonly Source[] = ["project", "computer"];
+
 export interface Config {
   /** Ask which suggested skills to use. When false, the agent chooses. */
   ask: boolean;
@@ -55,7 +61,7 @@ export const hasProjectConfig = (cwd: string) => existsSync(projectFile(cwd));
 export function loadConfig(cwd: string): Config {
   const user = readUserConfig();
   const project = readProjectConfig(cwd);
-  const sources = project.sources ?? user.sources ?? SOURCES;
+  const sources = project.sources ?? user.sources ?? DEFAULT_SOURCES;
   const unknown = sources.find((source) => !SOURCES.includes(source));
   if (unknown) {
     throw new Error(`Loadken: unknown source "${unknown}". Available: ${SOURCES.join(", ")}`);
