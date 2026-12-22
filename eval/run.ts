@@ -15,6 +15,8 @@ const runs = [
   ["Loadken, unseen", await evaluate(loadkenSelector, unseenCases)],
   ["Real skills", await evaluate(loadkenSelector, realCases, realCatalog)],
   ["Real skills, unseen", await evaluate(loadkenSelector, realUnseenCases, realCatalog)],
+  // The fair comparison for the column before it: the same prompts and skills.
+  ["Keyword search, real unseen", await evaluate(keywordSelector, realUnseenCases, realCatalog)],
 ] as const;
 
 type Summary = (typeof runs)[number][1]["summary"];
@@ -39,7 +41,7 @@ Intent detection, F1: ${intentScores.known.toFixed(2)} on known prompts, ${inten
 | Case | Missing | Unwanted |
 | --- | --- | --- |
 ${runs
-  .slice(1)
+  .filter(([name]) => !name.startsWith("Keyword"))
   .flatMap(([, { results }]) => results)
   .filter((r) => r.missing.length || r.forbidden.length)
   .map((r) => `| ${r.id} | ${list(r.missing)} | ${list(r.unwanted)} |`)
