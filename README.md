@@ -6,7 +6,7 @@
 
 **The right skill for every prompt.**
 
-Loadken reads your project and your prompt, and gives your coding agent the skills that fit the task. The rest stay out of its context.
+Loadken reads your project and your prompt, and points your coding agent at the installed skills that fit the task, so it doesn't have to pick them out of the whole list.
 
 <a href="https://www.npmjs.com/package/loadken"><img src="https://img.shields.io/npm/v/loadken/alpha?style=flat-square&color=fbff28&label=npm" alt="npm version"></a>
 <a href="https://www.npmjs.com/package/loadken"><img src="https://img.shields.io/npm/dm/loadken?style=flat-square&color=fbff28" alt="npm downloads"></a>
@@ -77,7 +77,7 @@ Your agent asks you which ones to use in one question, then reads only those. Th
 1. **Reads your project.** Frameworks, libraries and the versions you have installed, from `package.json` and your lockfile. Monorepos and other languages in the repository included.
 2. **Reads your prompt.** Twelve kinds of task, in English and Spanish, and the part of the app where it happens.
 3. **Picks the skills that fit.** Skills made for an alternative to your stack (Vitest in a Jest project) are left out. The best skill for each task goes first.
-4. **Finds new ones when none fits.** Your agent searches [skills.sh](https://skills.sh), without the skills a security audit rates as high or critical risk.
+4. **Finds new ones, if you turn it on.** With `skills.sh` in your sources, your agent searches [skills.sh](https://skills.sh) when no installed skill fits. It is off by default: anyone can publish there, and [malicious skills have passed its audits](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/). Read a skill and its scripts before you install it.
 5. **You choose.** Nothing is installed without asking.
 
 All of it runs on your computer in a few milliseconds, with rules, not a model: the same prompt in the same project always gets the same suggestions. More in [Choosing skills](https://dmrstudio.gitbook.io/loadken/docs/how-it-works/choosing-skills).
@@ -113,36 +113,36 @@ All optional. Change them with `npx loadken@alpha`, or edit `loadken.json` in th
 ```json
 {
   "ask": true,
-  "sources": ["project", "computer", "skills.sh"],
+  "sources": ["project", "computer"],
   "always": ["seo-audit"],
   "essentials": ["prompt-enhancer", "verification-before-completion"]
 }
 ```
 
-| Field        | What it does                                                                                                                  |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `ask`        | Ask which suggested skills to use. With `false`, the agent chooses                                                            |
-| `sources`    | Where suggestions come from: the repository, your computer, or skills.sh. With `["project"]`, a whole team gets the same ones |
-| `always`     | Skills to use in every request, without asking: their instructions open each session                                          |
-| `essentials` | Essential skills to offer before the suggestions                                                                              |
+| Field        | What it does                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ask`        | Ask which suggested skills to use. With `false`, the agent chooses                                                                           |
+| `sources`    | Where suggestions come from: `project`, `computer` and, only if you add it, `skills.sh`. With `["project"]`, a whole team gets the same ones |
+| `always`     | Skills to use in every request, without asking: their instructions open each session                                                         |
+| `essentials` | Essential skills to offer before the suggestions                                                                                             |
 
 Commit `loadken.json` to share it with your team. See [Configuration](https://dmrstudio.gitbook.io/loadken/docs/reference/configuration).
 
 ## How well it works
 
-Measured on 16 sample projects with 65 real skills from skills.sh, against a plain keyword search over the same skills. The unseen prompts are never used to tune Loadken.
+Measured on 19 prompts that are never used to tune Loadken, with 65 real skills from skills.sh. The keyword search gets the same prompts and the same skills. It is a small test, and it measures the list of suggestions, not the work the agent does with them.
 
-|                                             | Keyword search | Loadken, unseen prompts |
-| ------------------------------------------- | -------------- | ----------------------- |
-| Skills the task needed that are in the list | 37.6%          | **96.9%**               |
-| A needed skill in the top 3                 | 35.4%          | **87.5%**               |
-| Suggested skills that weren't needed        | 43.8%          | 35.1%                   |
+|                                             | Keyword search | Loadken   |
+| ------------------------------------------- | -------------- | --------- |
+| Skills the task needed that are in the list | 50.0%          | **96.9%** |
+| A needed skill in the top 3                 | 50.0%          | **87.5%** |
+| Suggested skills that weren't needed        | 64.7%          | 35.1%     |
 
-About a third of the suggestions still aren't needed: making the list shorter is next. Every number, and how it is measured: [Choosing skills](https://dmrstudio.gitbook.io/loadken/docs/how-it-works/choosing-skills#how-well-it-works).
+About a third of the suggestions still aren't needed: making the list shorter is next. The text Loadken adds takes about 400 tokens per prompt in this test. Every number, and how it is measured: [Choosing skills](https://dmrstudio.gitbook.io/loadken/docs/how-it-works/choosing-skills#how-well-it-works).
 
 ## Privacy
 
-Your prompts stay on your computer. While you work, Loadken only goes online when your agent looks for new skills: the two to four search words it writes go to skills.sh, and the names of the skills found go to its audit service. Remove `skills.sh` from your sources to send nothing. Setup downloads the essential skills you choose from GitHub. See [Privacy and security](https://dmrstudio.gitbook.io/loadken/docs/how-it-works/privacy-and-security).
+Your prompts stay on your computer. Loadken goes online for two things while you work. Once a day it asks npm for its newest version; set `LOADKEN_NO_UPDATE_CHECK=1` to turn that off. And if you add `skills.sh` to your sources, the two to four search words your agent writes go to skills.sh, and the names of the skills found go to its audit service. Setup downloads the essential skills you choose from GitHub. See [Privacy and security](https://dmrstudio.gitbook.io/loadken/docs/how-it-works/privacy-and-security).
 
 ## Development
 
