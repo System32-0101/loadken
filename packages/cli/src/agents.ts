@@ -100,7 +100,9 @@ const runs =
   (pattern: RegExp) =>
   ({ hooks }: HookGroup) =>
     hooks.some(({ command }) => pattern.test(command));
-const isLoadken = runs(/loadken.* hook( --global)?$/i);
+const isLoadken = runs(/loadken.* hook( --agent codex)?( --global)?$/i);
+/** Before 0.1.0-alpha.11, Codex's hooks for all projects did not say which agent ran them. */
+const isUnnamedGlobal = runs(/loadken.* hook --global$/i);
 /** Kynter was Loadken's name before 0.1.0-alpha.3. */
 const isKynter = runs(/kynter.* hook$/i);
 
@@ -181,23 +183,36 @@ export const runsKynter = (cwd: string, agent: Agent) =>
 /**
  * Connected by an older Loadken: before 0.1.0-alpha.7 it did not answer the start of a session,
  * and 0.1.0-alpha.7 answered every start, resumed sessions included. Hooks for all the user's
- * projects came later, so only the project's can be.
+ * projects came later: of those, only Codex's that don't name it can be.
  */
-export const isOutdated = (cwd: string, agent: Agent) =>
-  isConnected(cwd, agent) &&
-  (agent.layout === "antigravity"
-    ? antigravityEvents(hooksFile(cwd, agent)).length < ANTIGRAVITY_EVENTS.length
-    : !(
-        readSettings(hooksFile(cwd, agent)).hooks?.SessionStart?.some(
-          (group) => isLoadken(group) && group.matcher === SESSION_MATCHER,
-        ) ?? false
-      ));
+export function isOutdated(cwd: string, agent: Agent, scope: Scope = "project") {
+  if (scope === "computer") {
+    const { hooks = {} } = agent.id === "codex" ? readSettings(agent.userHooks()) : {};
+    return EVENTS.some((event) => hooks[event]?.some(isUnnamedGlobal));
+  }
+  return (
+    isConnected(cwd, agent) &&
+    (agent.layout === "antigravity"
+      ? antigravityEvents(hooksFile(cwd, agent)).length < ANTIGRAVITY_EVENTS.length
+      : !(
+          readSettings(hooksFile(cwd, agent)).hooks?.SessionStart?.some(
+            (group) => isLoadken(group) && group.matcher === SESSION_MATCHER,
+          ) ?? false
+        ))
+  );
+}
 
-/** The command the agent runs. Hooks for all projects say so, to give way to a project's own. */
+/**
+ * The command the agent runs. Hooks for all projects say so, to give way to a project's own, and
+ * name the agent whose hooks those are. Codex's in a project don't: Loadken answers it as it does
+ * Claude Code, and Codex asks the user to approve a hook again when its command changes.
+ */
 const command = (agent: Agent, scope: Scope) =>
   [
     `node "${install()}" hook`,
-    ...(agent.layout === "antigravity" ? ["--agent antigravity"] : []),
+    ...(agent.id === "antigravity" || (agent.id === "codex" && scope === "computer")
+      ? [`--agent ${agent.id}`]
+      : []),
     ...(scope === "computer" ? ["--global"] : []),
   ].join(" ");
 

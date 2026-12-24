@@ -340,9 +340,12 @@ export async function init(cwd: string, given?: string[], global = false) {
     }),
   ];
   const isRefreshed = refreshInstalled();
-  // Hooks from before 0.1.0-alpha.8 open no session, or also the resumed ones.
-  const updated = AGENTS.filter((agent) => isOutdated(cwd, agent));
-  for (const agent of updated) connect(cwd, agent, true);
+  // Hooks from before 0.1.0-alpha.8 open no session, or also the resumed ones. Codex's for all
+  // projects, from before 0.1.0-alpha.11, don't name it.
+  const updated = (["project", "computer"] as const).flatMap((scope) =>
+    AGENTS.filter((agent) => isOutdated(cwd, agent, scope)).map((agent) => ({ agent, scope })),
+  );
+  for (const { agent, scope } of updated) connect(cwd, agent, true, scope);
   if (global && !given) throw new Error("--global connects the agents given with --agents");
   const isSetUp = AGENTS.some(
     (agent) => isConnected(cwd, agent) || isConnected(cwd, agent, "computer"),
@@ -362,9 +365,12 @@ export async function init(cwd: string, given?: string[], global = false) {
   if (renamed.length) printFact("Kynter", `is now Loadken in ${renamed.map(dim).join(", ")}`);
   if (isRefreshed) printFact("Version", `${pkg.version}, now the one your agents run`);
   if (updated.length) {
-    printFact("Updated", `the hooks in ${updated.map(({ hooks }) => dim(hooks)).join(", ")}`);
+    const files = updated.map(({ agent, scope }) => dim(hooksSaid(cwd, agent, scope)));
+    printFact("Updated", `the hooks in ${files.join(", ")}`);
     // Codex runs a changed hook only once the user approves it again.
-    for (const { note } of updated) if (note) console.log(`  ${note}`);
+    for (const note of new Set(updated.map(({ agent }) => agent.note))) {
+      if (note) console.log(`  ${note}`);
+    }
   }
 
   if (given) await connectAgents(cwd, given, global ? "computer" : "project");

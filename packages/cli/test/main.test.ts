@@ -36,8 +36,16 @@ function loadken(args: string[], input?: object, cwd = dir, env: Record<string, 
   const home = join(dir, "home");
   const run = Bun.spawnSync(["node", join(dir, "main.js"), ...args], {
     cwd,
-    // No test asks npm for a new version, unless it says so.
-    env: { ...process.env, HOME: home, USERPROFILE: home, LOADKEN_NO_UPDATE_CHECK: "1", ...env },
+    env: {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      // Never the Codex settings of whoever runs the tests.
+      CODEX_HOME: "",
+      // No test asks npm for a new version, unless it says so.
+      LOADKEN_NO_UPDATE_CHECK: "1",
+      ...env,
+    },
     stdin: Buffer.from(JSON.stringify(input ?? {})),
   });
   return {
@@ -391,6 +399,64 @@ test("connects once for all projects, and gives way to a project's own hooks", a
   await rm(user);
   await rm(antigravity);
   expect(loadken(["--global"], undefined, folder).code).toBe(1);
+});
+
+test("Codex's hooks for all projects give way to its own hooks, not to Claude Code's", async () => {
+  const user = join(dir, "home/.codex/hooks.json");
+  const both = join(dir, "codex-both");
+  const claudeOnly = join(dir, "codex-claude-only");
+  for (const folder of [both, claudeOnly]) {
+    await Bun.write(join(folder, "package.json"), '{"dependencies":{"react":"^19"}}');
+  }
+  expect(loadken(["--agents", "codex", "--global"], undefined, both).code).toBe(0);
+  expect(loadken(["--agents", "codex"], undefined, both).code).toBe(0);
+  expect(loadken(["--agents", "claude-code"], undefined, claudeOnly).code).toBe(0);
+
+  const commandIn = async (path: string) =>
+    (await Bun.file(path).json()).hooks.UserPromptSubmit[0].hooks[0].command as string;
+  // The project's command stays as it was: Codex asks to approve a hook again when it changes.
+  expect(await commandIn(join(both, ".codex/hooks.json"))).toMatch(/loadken\.mjs" hook$/);
+  // The arguments Codex would run Loadken with.
+  const args = (await commandIn(user)).split('" ')[1]?.split(" ") ?? [];
+  const run = (cwd: string, event: object) => loadken(args, { ...event, cwd }).stdout;
+  const prompt = { hook_event_name: "UserPromptSubmit", prompt: "Haz el formulario de contacto" };
+  expect(run(both, prompt)).toBe("");
+  expect(run(both, { hook_event_name: "SessionStart", source: "startup" })).toBe("");
+  expect(run(claudeOnly, prompt)).toContain("react-forms");
+
+  // Off for all projects: Loadken knows its own command.
+  expect(loadken(["--agents", "", "--global"], undefined, both).code).toBe(0);
+  expect((await Bun.file(user).json()).hooks).toEqual({ UserPromptSubmit: [], SessionStart: [] });
+  await rm(user);
+});
+
+test("Codex's hooks for all projects from before 0.1.0-alpha.11 are corrected once", async () => {
+  const user = join(dir, "home/.codex/hooks.json");
+  const own = { hooks: [{ type: "command", command: "echo mine" }] };
+  const old = {
+    hooks: [{ type: "command", command: 'node "/home/.loadken/loadken.mjs" hook --global' }],
+  };
+  await Bun.write(
+    user,
+    JSON.stringify({
+      hooks: {
+        UserPromptSubmit: [own, old],
+        SessionStart: [{ matcher: "startup|clear|compact", ...old }],
+      },
+    }),
+  );
+  const run = loadken([], undefined, join(dir, "codex-both"));
+  expect(run.code).toBe(0);
+  expect(run.stdout).toContain("Updated");
+  expect(run.stdout).toContain("~/.codex/hooks.json");
+  expect(run.stdout).toContain("/hooks");
+  const { hooks } = await Bun.file(user).json();
+  expect(hooks.UserPromptSubmit).toHaveLength(2);
+  expect(hooks.UserPromptSubmit[0]).toEqual(own);
+  expect(hooks.UserPromptSubmit[1].hooks[0].command).toEndWith(" hook --agent codex --global");
+  expect(hooks.SessionStart).toHaveLength(1);
+  expect(loadken([], undefined, join(dir, "codex-both")).stdout).not.toContain("Updated");
+  await rm(user);
 });
 
 test("connects the chosen agents and keeps their other settings", async () => {
