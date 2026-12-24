@@ -31,6 +31,17 @@ function focus(text: string): Partial<Record<Intent, number>> {
   return Object.fromEntries(found.map(([intent, weight]) => [intent, weight / total]));
 }
 
+/**
+ * What a resource's name says, as words. "Go" is too common a word for the taxonomy, so it counts
+ * as the language only when it opens the name and the description says it too: go-gin, but not
+ * go-to-market.
+ */
+function nameOf({ id, description }: Resource): string {
+  const [, slug = ""] = id.split(":");
+  const isGo = /^go-(?!to-|live\b)/.test(slug) && /\bGo\b/.test(description);
+  return (isGo ? `golang${slug.slice(2)}` : slug).replaceAll("-", " ");
+}
+
 /** How much an area counts next to a task, such as frontend in "test the header menu". */
 const AREA_WEIGHT = 0.3;
 
@@ -67,8 +78,8 @@ export interface Shortlist<T> {
  * one of them: Jest when the project uses Vitest.
  */
 function stackFit(resource: Resource, project: Set<string>, available: Set<string>) {
-  const [kind, slug = ""] = resource.id.split(":");
-  const name = slug.replaceAll("-", " ");
+  const [kind] = resource.id.split(":");
+  const name = nameOf(resource);
   // Docs are about one technology, even one with no alternatives, such as Commander.
   const named = kind === "docs" ? technologiesIn(name) : stackOf(name);
   // A description lists languages and clouds it also covers: "npm, pip and cargo".
@@ -123,8 +134,8 @@ export function shortlist<T extends Resource>(
   };
 
   const scored = resources.map((resource) => {
-    const [kind, slug = ""] = resource.id.split(":");
-    const name = slug.replaceAll("-", " ");
+    const [kind] = resource.id.split(":");
+    const name = nameOf(resource);
     const text = `${name} ${resource.description}`;
     const { fits, competes } = stackFit(resource, project, available);
     // Made for something the project uses, even something with no alternatives, like Tailwind.

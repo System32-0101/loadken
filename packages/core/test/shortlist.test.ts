@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type ProjectProfile, shortlist } from "../src/index.ts";
+import { fitsProject, type ProjectProfile, shortlist } from "../src/index.ts";
 
 const next: ProjectProfile = {
   packageManager: "pnpm",
@@ -79,6 +79,21 @@ test("a Python API next to a web app keeps its Python skills", () => {
   const api = [{ id: "skill:fastapi-expert", description: "Build APIs with FastAPI and Pydantic" }];
   const { suggested } = shortlist("Add an endpoint that lists the orders", mixed, api);
   expect(suggested.map(({ id }) => id)).toEqual(["skill:fastapi-expert"]);
+});
+
+test("a skill named go-something is about Go when its description says so", () => {
+  const python: ProjectProfile = { ...vitestProject, dependencies: {}, signals: ["python"] };
+  const fitting = fitsProject(python, [
+    { id: "skill:fastapi-patterns", description: "Build APIs with FastAPI" },
+    { id: "skill:go-gin", description: "Build APIs with Go and Gin" },
+    { id: "skill:go-to-market", description: "Go to market plans for a launch" },
+    { id: "skill:ready-to-go", description: "Checks before you go live" },
+  ]);
+  expect(fitting.map(({ id }) => id)).toEqual([
+    "skill:fastapi-patterns",
+    "skill:go-to-market",
+    "skill:ready-to-go",
+  ]);
 });
 
 test("puts the best skill for each task of the request near the top", () => {
