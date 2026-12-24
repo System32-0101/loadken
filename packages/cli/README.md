@@ -92,7 +92,7 @@ Each one was read in full, scripts included, and checked against the security au
 | Agent       | Status                                        |
 | ----------- | --------------------------------------------- |
 | Claude Code | Works                                         |
-| Codex       | Set up from its documentation, not tested yet |
+| Codex       | Its hooks run; its answers are not tested yet |
 | Antigravity | Set up from its documentation, not tested yet |
 
 Loadken adds a `UserPromptSubmit` hook and a `SessionStart` hook to `.claude/settings.local.json` or `.codex/hooks.json`. In Antigravity (the app, the IDE and `agy`) it adds a `loadken` hook with `SessionStart` and `PreInvocation` to `.agents/hooks.json`. It leaves the rest of each file as it was.
