@@ -110,3 +110,66 @@ test("warns, without forbidding, about skills for an alternative to the project'
     "Loadken: jest-testing seems made for an alternative to what this project uses, so probably not for this request. Use it only if the request or the code shows otherwise.",
   );
 });
+
+test("ever-ask skills go in the one question with the others, first, and it can be the last one", () => {
+  const text = recommend({
+    always: [],
+    everAsk: [skill("graphify")],
+    essentials: [skill("tdd")],
+    suggested: [skill("vitest")],
+    ask: true,
+  });
+  const lines = text.split("\n");
+  // The session start described them: prompts only name them.
+  expect(lines.slice(0, 2)).toEqual([
+    "Loadken: ever-ask skills, described at the start of the session. The user wants to be asked about them in every request.",
+    "- graphify (.claude/skills/graphify/SKILL.md)",
+  ]);
+  const questions = lines.filter((line) => line.includes("your first step is to ask"));
+  expect(questions).toHaveLength(1);
+  expect(questions[0]).toContain("think the ever-ask skills won't help");
+  expect(questions[0]).toContain(
+    'first all the ever-ask skills, then the essential or suggested ones that would help with this request, then "Not this time" if there is room, and always last "Don\'t ask again this session"',
+  );
+  // It says what it does: no question about any skill after it.
+  expect(questions[0]).toContain("don't ask about skills again");
+  expect(questions[0]).toContain("suggested skill that would help without asking");
+  // The hook also runs for messages nobody typed, where a question would wait for no one.
+  expect(questions[0]).toContain("or didn't type this message");
+  // The essentials don't go first in this question.
+  expect(text).not.toContain("put it first");
+  // What was said about the others must not stop the question about these.
+  expect(text).not.toContain("Don't ask again about skills the user already chose or declined");
+  expect(text).toContain('header "Loadken"');
+});
+
+test("when the agent chooses, the question is only about the ever-ask skills", () => {
+  const text = recommend({
+    always: [],
+    everAsk: [skill("graphify")],
+    suggested: [skill("vitest")],
+    ask: false,
+  });
+  const question = text.split("\n").find((line) => line.includes("your first step is to ask"));
+  expect(question).toContain(
+    'first all the ever-ask skills, then "Not this time" if there is room, and always last',
+  );
+  expect(question).not.toContain("suggested");
+  expect(text).toContain("If one of the essential or suggested skills would help");
+  expect(text).toContain('header "Loadken"');
+  // Alone, there is nothing for the agent to choose.
+  const alone = recommend({
+    always: [],
+    everAsk: [skill("graphify")],
+    suggested: [],
+    ask: false,
+    search: "loadken search",
+  });
+  expect(alone).not.toContain("suggested skills");
+  expect(alone).not.toContain("no installed skill fits");
+  // Once the user stops the questions, neither does the search for new skills ask.
+  const stopped = `Unless the user already picked "Don't ask again this session": if this request is`;
+  expect(alone).toContain(stopped);
+  const search = recommend({ always: [], suggested: [], ask: true, search: "loadken search" });
+  expect(search).toContain("\nIf this request is more than a small change");
+});

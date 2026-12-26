@@ -62,7 +62,8 @@ export const AGENTS: Agent[] = [
 
 interface HookGroup {
   matcher?: string;
-  hooks: { type: string; command: string; timeout?: number }[];
+  /** Missing in a group the user left half-written. */
+  hooks?: { type: string; command: string; timeout?: number }[];
 }
 
 interface Settings {
@@ -85,10 +86,11 @@ const NAME = "loadken";
 const ANTIGRAVITY_EVENTS = ["SessionStart", "PreInvocation"] as const;
 
 /**
- * The events Loadken answers: each prompt, to recommend skills, and the start of each session
- * (after a /clear or a compaction too), to bring the skills the user always wants.
+ * The events Loadken answers: each prompt, to recommend skills; the start of each session (after a
+ * /clear or a compaction too), to bring the skills the user always wants; and the start of each
+ * subagent, to bring those of the agents with a skill set.
  */
-const EVENTS = ["UserPromptSubmit", "SessionStart"] as const;
+const EVENTS = ["UserPromptSubmit", "SessionStart", "SubagentStart"] as const;
 
 /**
  * The starts that need the skills: a resumed or forked session already has them in its transcript,
@@ -99,7 +101,7 @@ export const SESSION_MATCHER = "startup|clear|compact";
 const runs =
   (pattern: RegExp) =>
   ({ hooks }: HookGroup) =>
-    hooks.some(({ command }) => pattern.test(command));
+    hooks?.some(({ command }) => pattern.test(command)) ?? false;
 const isLoadken = runs(/loadken.* hook( --agent codex)?( --global)?$/i);
 /** Before 0.1.0-alpha.11, Codex's hooks for all projects did not say which agent ran them. */
 const isUnnamedGlobal = runs(/loadken.* hook --global$/i);
@@ -182,24 +184,24 @@ export const runsKynter = (cwd: string, agent: Agent) =>
 
 /**
  * Connected by an older Loadken: before 0.1.0-alpha.7 it did not answer the start of a session,
- * and 0.1.0-alpha.7 answered every start, resumed sessions included. Hooks for all the user's
- * projects came later: of those, only Codex's that don't name it can be.
+ * 0.1.0-alpha.7 answered every start, resumed sessions included, and before 0.1.0-alpha.13 it did
+ * not answer the start of a subagent.
  */
 export function isOutdated(cwd: string, agent: Agent, scope: Scope = "project") {
-  if (scope === "computer") {
-    const { hooks = {} } = agent.id === "codex" ? readSettings(agent.userHooks()) : {};
-    return EVENTS.some((event) => hooks[event]?.some(isUnnamedGlobal));
+  if (!isConnected(cwd, agent, scope)) return false;
+  const path = hooksFile(cwd, agent, scope);
+  if (agent.layout === "antigravity") {
+    return antigravityEvents(path).length < ANTIGRAVITY_EVENTS.length;
   }
-  return (
-    isConnected(cwd, agent) &&
-    (agent.layout === "antigravity"
-      ? antigravityEvents(hooksFile(cwd, agent)).length < ANTIGRAVITY_EVENTS.length
-      : !(
-          readSettings(hooksFile(cwd, agent)).hooks?.SessionStart?.some(
-            (group) => isLoadken(group) && group.matcher === SESSION_MATCHER,
-          ) ?? false
-        ))
-  );
+  const { hooks = {} } = readSettings(path);
+  const isUnnamed = (group: HookGroup) =>
+    agent.id === "codex" && scope === "computer" && isUnnamedGlobal(group);
+  return EVENTS.some((event) => {
+    const ours = (hooks[event] ?? []).filter(isLoadken);
+    const isCurrent = ({ matcher }: HookGroup) =>
+      event !== "SessionStart" || matcher === SESSION_MATCHER;
+    return !ours.some(isCurrent) || ours.some(isUnnamed);
+  });
 }
 
 /**

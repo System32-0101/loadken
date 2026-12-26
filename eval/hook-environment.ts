@@ -33,8 +33,7 @@ if (input.hook_event_name === "SessionStart") {
   const skills = localSkills(cwd).filter(
     ({ id, scope }) =>
       config.sources.includes(scope) &&
-      !config.always.includes(name(id)) &&
-      !config.essentials.includes(name(id)),
+      ![...config.always, ...config.everAsk, ...config.essentials].includes(name(id)),
   );
   const fitting = fitsProject(profile, skills);
   const others = skills.filter((skill) => !fitting.includes(skill));

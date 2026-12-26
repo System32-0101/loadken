@@ -11,7 +11,7 @@ import {
 import { type LocalSkill, localSkills } from "@loadken/providers";
 import { type Adapter, type Answer, adapterFor, type HookEvent } from "./adapters.ts";
 import { AGENTS, hasOwnHooks } from "./agents.ts";
-import { loadConfig } from "./config.ts";
+import { type Config, loadConfig, type Settings } from "./config.ts";
 import { shorten } from "./text.ts";
 import { claimDaily, newerVersion, updateNotice, updateRequest } from "./update.ts";
 
@@ -19,6 +19,8 @@ interface Recommendation {
   /** What Loadken read: the project's technologies, and what the request asks to do and where. */
   read?: { technologies: string[]; tasks: string[]; areas: string[] };
   always: LocalSkill[];
+  /** Skills to ask the user about in every request, before any other. */
+  everAsk?: LocalSkill[];
   /** Essential skills the user chose for any project, offered before the suggested ones. */
   essentials?: LocalSkill[];
   suggested: LocalSkill[];
@@ -34,8 +36,17 @@ interface Recommendation {
 const ALWAYS =
   "Loadken: the user wants these skills in every request. They are already chosen, so don't ask about them: follow their instructions in this answer. Loadken added them at the start of the session; if they are not in your context, read their files now, before anything else.";
 
+const EVER_ASK =
+  "Loadken: ever-ask skills, described at the start of the session. The user wants to be asked about them in every request.";
+
+const SESSION_EVER_ASK =
+  "Loadken: ever-ask skills. The user wants to be asked about them in every request, and Loadken names them again in each one.";
+
 const ESSENTIAL =
-  "Loadken: essential skills the user chose for any project, described at the start of the session. When one fits this request, put it first.";
+  "Loadken: essential skills the user chose for any project, described at the start of the session.";
+
+/** Not with ever-ask skills in the same question: those go first. */
+const ESSENTIAL_FIRST = `${ESSENTIAL} When one fits this request, put it first.`;
 
 const SESSION_ESSENTIALS =
   "Loadken: essential skills the user chose for any project. Loadken names them again in the requests they may help with.";
@@ -58,6 +69,29 @@ const SITE = "loadken.dmrstudio.dev";
 const ASK =
   "If any of the essential or suggested skills would help with this request, your first step is to ask the user which ones to use, before you explore or change anything: one multiple-choice question, up to 4 options, the most useful first and marked as recommended, each saying in plain words what it adds. Then read the files of the chosen ones and do the task. Don't ask again about skills the user already chose or declined.";
 
+const STOP = `"Don't ask again this session"`;
+
+/**
+ * The question of a request with ever-ask skills, alone or together with the `others` on offer.
+ * The user's last word on them lives in the agent's context: Loadken keeps nothing. Agents run this
+ * hook for messages nobody typed too, and don't say which: a question there would wait for an answer
+ * that may never come.
+ */
+const askEver = (others: boolean) =>
+  [
+    `Unless the user already picked ${STOP} in this session, or didn't type this message (a scheduled or /loop run, a report from a background task or another agent), your first step is to ask them which skills to use, before you explore or change anything. Ask in every request they type, even if you asked in an earlier one or think the ever-ask skills won't help.`,
+    `Ask one multiple-choice question that allows several answers, with up to 4 options, each saying in plain words what it adds, and mark as recommended the ones that would help: first all the ever-ask skills, ${others ? "then the essential or suggested ones that would help with this request, " : ""}then "Not this time" if there is room, and always last ${STOP}. If the ever-ask skills don't fit, split them into more questions in the same dialog, with that last option only in the last one. Then read the files of the chosen ones and do the task.`,
+    `Once the user picks ${STOP}, what they marked along with it, those skills or none, is their choice for the rest of the session: use those in every request, and don't ask about skills again.`,
+    ...(others
+      ? [
+          "From then on, read the file of an essential or suggested skill that would help without asking. Until then, leave out of the question the essential or suggested skills the user already chose or declined.",
+        ]
+      : []),
+  ].join(" ");
+
+const SUBAGENT_OFFER =
+  "Loadken: skills the user chose for this agent, to use when they help. You can't ask the user about them: before you start, read the files of the ones that would help with your task, and ignore the others.";
+
 const SESSION =
   "Loadken: the user wants these skills in every request of this session. They are already chosen, so don't ask about them: follow their instructions from the first prompt on.";
 
@@ -67,8 +101,9 @@ const TOO_LONG =
 /** Claude Code cuts a hook's text at 10,000 characters and keeps the rest in a file nobody reads. */
 const SESSION_BUDGET = 9500;
 
-const discover = (search: string) =>
-  `If this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic, and use this instead of the find-skills skill: it also checks security audits.`;
+/** With ever-ask skills, the user can have stopped the questions about skills. */
+const discover = (search: string, asksEver: boolean) =>
+  `${asksEver ? `Unless the user already picked ${STOP}: if` : "If"} this request is more than a small change and no installed skill covers its main topic, look for one before anything else: ${search} "<2 to 4 English words about the topic>". Offer the user what fits in one multiple-choice question, together with any useful skill above, saying where each one comes from. Don't search twice for the same topic, and use this instead of the find-skills skill: it also checks security audits.`;
 
 /** How the agent labels its question, so the user knows Loadken asked it. */
 const LABEL = `Give any question about skills the header "Loadken" and end it with "(suggested by Loadken · ${SITE})".`;
@@ -91,7 +126,8 @@ const names = (skills: LocalSkill[]) => skills.map(({ id }) => id.replace("skill
 
 /**
  * The line the user sees in their agent when Loadken brings skills. Empty when it brings none.
- * Essentials are left out: they are on offer in almost every prompt, so naming them says nothing.
+ * Essentials and ever-ask skills are left out: they are on offer in almost every prompt, so naming
+ * them says nothing.
  */
 export function notice({
   always,
@@ -122,6 +158,7 @@ const unfit = (skills: LocalSkill[]) =>
 export function recommend({
   read,
   always,
+  everAsk = [],
   essentials = [],
   suggested,
   catalog = false,
@@ -130,17 +167,22 @@ export function recommend({
   search,
 }: Recommendation): string {
   const offers = essentials.length + suggested.length > 0 || catalog;
-  const asks = (offers && ask) || Boolean(search);
-  const says = always.length > 0 || offers || excluded.length > 0 || Boolean(search);
+  const asksEver = everAsk.length > 0;
+  // One question for all, unless the agent chooses among the others.
+  const isJoint = asksEver && offers && ask;
+  const asks = asksEver || (offers && ask) || Boolean(search);
+  const says = always.length > 0 || asksEver || offers || excluded.length > 0 || Boolean(search);
   const frame = read && says ? framing(read) : "";
   return [
     ...(frame ? [frame] : []),
     ...(always.length ? [ALWAYS, ...brief(always)] : []),
-    ...(essentials.length ? [ESSENTIAL, ...brief(essentials)] : []),
+    ...(asksEver ? [EVER_ASK, ...brief(everAsk)] : []),
+    ...(asksEver && !isJoint ? [askEver(false)] : []),
+    ...(essentials.length ? [isJoint ? ESSENTIAL : ESSENTIAL_FIRST, ...brief(essentials)] : []),
     ...(catalog ? [CATALOG] : suggested.length ? [SUGGESTED, ...list(suggested)] : []),
-    ...(offers ? [ask ? ASK : CHOOSE] : []),
+    ...(isJoint ? [askEver(true)] : offers ? [ask ? ASK : CHOOSE] : []),
     ...unfit(excluded),
-    ...(search ? [...(offers ? [] : [NONE]), discover(search)] : []),
+    ...(search ? [...(offers || asksEver ? [] : [NONE]), discover(search, asksEver)] : []),
     ...(asks ? [LABEL] : []),
   ].join("\n");
 }
@@ -203,14 +245,18 @@ export function catalogText(fitting: LocalSkill[], others: LocalSkill[], room: n
     : [SESSION_CATALOG, ...bare].join("\n").slice(0, Math.max(0, room));
 }
 
-/** The skills Loadken may suggest: not the always-on or essential ones, from the chosen sources. */
-function candidates(skills: LocalSkill[], config: ReturnType<typeof loadConfig>) {
-  const name = ({ id }: LocalSkill) => id.replace("skill:", "");
+const isIn =
+  (chosen: readonly string[]) =>
+  ({ id }: LocalSkill) =>
+    chosen.includes(id.replace("skill:", ""));
+
+/** The skills Loadken may suggest: none of those the user set, and from the chosen sources. */
+function candidates(skills: LocalSkill[], { always, everAsk, essentials, sources }: Settings) {
+  const isSet = isIn([...always, ...everAsk, ...essentials]);
   return skills.filter(
     (skill) =>
-      !config.always.includes(name(skill)) &&
-      !config.essentials.includes(name(skill)) &&
-      config.sources.includes(skill.scope) &&
+      !isSet(skill) &&
+      sources.includes(skill.scope) &&
       // Loadken already does what it does.
       skill.id !== "skill:find-skills",
   );
@@ -223,28 +269,32 @@ function projectCatalog(profile: ProjectProfile, skills: LocalSkill[]) {
   return { fitting, others: skills.filter((skill) => !fitting.includes(skill)) };
 }
 
+/** Skills under what Loadken says of them, or nothing without skills. */
+const described = (title: string, skills: LocalSkill[]) =>
+  skills.length ? [title, ...list(skills)] : [];
+
 /**
- * Answers the SessionStart hook: the always-on skills, the essentials described once so that
- * prompts only name them, and the names that match no skill. The text that goes before it takes
- * `reserved` characters.
+ * Answers the start of a session, or of a subagent with a skill set: the always-on skills, and the
+ * ever-ask and essential ones described once, so that prompts only name them. A subagent gets
+ * nothing else, and chooses among those: it can't ask. The user sees the skill set in use and the
+ * names that match no skill. The text that goes before it takes `reserved` characters.
  */
-function sessionStart(cwd: string, reserved: number): Answer {
-  const config = loadConfig(cwd);
-  const { always } = config;
+function sessionStart(cwd: string, config: Config, subagent: boolean, reserved: number): Answer {
   const installed = localSkills(cwd);
-  const skills = installed.filter(({ id }) => always.includes(id.replace("skill:", "")));
-  const essentials = installed.filter(({ id }) =>
-    config.essentials.includes(id.replace("skill:", "")),
-  );
-  const found = names(skills);
-  const absent = always.filter((name) => !found.includes(name));
-  const before = essentials.length ? [SESSION_ESSENTIALS, ...list(essentials)].join("\n") : "";
+  const found = names(installed.filter(isIn(config.always)));
+  const everAsk = installed.filter(isIn(config.everAsk));
+  const essentials = installed.filter(isIn(config.essentials));
+  const before = (
+    subagent
+      ? described(SUBAGENT_OFFER, [...everAsk, ...essentials])
+      : [...described(SESSION_EVER_ASK, everAsk), ...described(SESSION_ESSENTIALS, essentials)]
+  ).join("\n");
   const opening = [
     before,
     session(
       // In the user's order, which is the order they fit in.
-      always.flatMap((name) => {
-        const skill = skills.find(({ id }) => id === `skill:${name}`);
+      config.always.flatMap((name) => {
+        const skill = installed.find(({ id }) => id === `skill:${name}`);
         return skill ? [{ name, path: skill.path, text: body(skill.path) }] : [];
       }),
       reserved + before.length + 1,
@@ -252,8 +302,10 @@ function sessionStart(cwd: string, reserved: number): Answer {
   ]
     .filter(Boolean)
     .join("\n");
-  const catalog = projectCatalog(profileProject(cwd), candidates(installed, config));
-  const additionalContext = [
+  const catalog = subagent
+    ? null
+    : projectCatalog(profileProject(cwd), candidates(installed, config));
+  const context = [
     opening,
     catalog
       ? catalogText(catalog.fitting, catalog.others, SESSION_BUDGET - reserved - opening.length - 1)
@@ -261,33 +313,51 @@ function sessionStart(cwd: string, reserved: number): Answer {
   ]
     .filter(Boolean)
     .join("\n");
+  const inUse = [
+    ...(config.agent ? [`skill set: ${config.agent}`] : []),
+    ...(found.length ? [`always: ${found.join(", ")}`] : []),
+  ];
   const message = [
-    ...(found.length ? [`Loadken · always: ${found.join(", ")} · ${SITE}`] : []),
-    ...(absent.length
-      ? [
-          `Loadken: ${and(absent)} ${absent.length > 1 ? "are" : "is"} set to always, but no installed skill has that name. Check loadken.json and ~/.loadken.json.`,
-        ]
-      : []),
+    ...(inUse.length ? [`Loadken · ${inUse.join(" · ")} · ${SITE}`] : []),
+    ...(["always", "everAsk"] as const).flatMap((setting) => {
+      const absent = config[setting].filter((name) => !installed.some(isIn([name])));
+      return absent.length
+        ? [
+            `Loadken: ${and(absent)} ${absent.length > 1 ? "are" : "is"} set to ${setting}, but no installed skill has that name. Check loadken.json and ~/.loadken.json.`,
+          ]
+        : [];
+    }),
   ].join("\n");
-  return { context: additionalContext, message };
+  return { context, message };
 }
 
 const SILENT: Answer = { context: "", message: "" };
 
 /**
  * What Loadken says to an event, whatever the agent. A newer version goes first: once a day the way
- * the agent `announce`s it, and in one line in the other sessions.
+ * the agent `announce`s it, and in one line in the other sessions. Not in a subagent, which would
+ * use up the day's announcement where the user may not see it.
  */
 export function answer(
-  { kind, prompt, cwd, replayed }: HookEvent,
+  { kind, prompt, cwd, replayed, agent, subagent = false }: HookEvent,
   announce: Adapter["announce"],
 ): Answer {
   if (replayed) return SILENT;
+  const config = loadConfig(cwd, agent);
+  if (subagent) {
+    // Before reading any skill: the hook runs in every subagent, and few have a skill set.
+    if (!config.agent) return SILENT;
+    return kind === "prompt"
+      ? promptSubmit(prompt, cwd, config, true)
+      : sessionStart(cwd, config, true, 0);
+  }
   const latest = newerVersion();
   const isAnnounced = latest !== null && claimDaily("announcedAt");
   const request = isAnnounced ? `${updateRequest(latest)}\n` : "";
   const { context, message } =
-    kind === "prompt" ? promptSubmit(prompt, cwd) : sessionStart(cwd, request.length);
+    kind === "prompt"
+      ? promptSubmit(prompt, cwd, config, false)
+      : sessionStart(cwd, config, false, request.length);
   const update = isAnnounced
     ? announce(latest)
     : latest && kind === "start"
@@ -317,33 +387,35 @@ export function hook(input: Record<string, unknown>, agent = "claude-code", glob
   );
 }
 
-function promptSubmit(prompt: string, cwd: string): Answer {
-  const config = loadConfig(cwd);
+function promptSubmit(prompt: string, cwd: string, config: Config, subagent: boolean): Answer {
   const skills = localSkills(cwd);
-  const isAlways = ({ id }: LocalSkill) => config.always.includes(id.replace("skill:", ""));
   const profile = profileProject(cwd);
   const catalog = projectCatalog(profile, candidates(skills, config));
   const { tasks, areas } = describeRequest(prompt);
   const isTask = tasks.length + areas.length > 0;
-  const always = skills.filter(isAlways);
-  const isEssential = ({ id }: LocalSkill) => config.essentials.includes(id.replace("skill:", ""));
-  // A thanks or a "go on" is not a request an essential could help with.
+  // A thanks or a "go on" is not a request: there is nothing to ask about or to offer.
   const isRequest = isTask || prompt.trim().split(/\s+/).length >= 3;
-  const essentials = isRequest ? skills.filter(isEssential) : [];
+  const always = skills.filter(isIn(config.always));
+  const essentials = isRequest ? skills.filter(isIn(config.essentials)) : [];
   // Knowing only the language, Loadken leaves the choice to the agent: it reads the prompt better.
   const { suggested, excluded } = catalog
     ? { suggested: [], excluded: [] }
     : shortlist(prompt, profile, candidates(skills, config));
+  // With any suggestion too, however short the prompt: only their question can be stopped.
+  const everAsk = isRequest || suggested.length ? skills.filter(isIn(config.everAsk)) : [];
   const additionalContext = recommend({
     read: { technologies: [...projectTechnologies(profile)], tasks, areas },
     always,
-    essentials,
+    // A subagent can't ask the user, not even which skill to install: it chooses among them all.
+    everAsk: subagent ? [] : everAsk,
+    essentials: subagent ? [...everAsk, ...essentials] : essentials,
     suggested,
-    catalog: Boolean(catalog?.fitting.length) && isRequest,
+    // The start of a subagent lists no catalog.
+    catalog: Boolean(catalog?.fitting.length) && isRequest && !subagent,
     excluded,
-    ask: config.ask,
+    ask: config.ask && !subagent,
     search:
-      config.sources.includes("skills.sh") && isTask
+      config.sources.includes("skills.sh") && isTask && !subagent
         ? `node "${process.argv[1]?.replaceAll("\\", "/")}" search`
         : undefined,
   });

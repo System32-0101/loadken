@@ -69,7 +69,13 @@ test("Claude Code and Codex keep their contract", () => {
   const claude = adapterFor();
   expect(adapterFor("codex")).toBe(claude);
   const start = claude.parse({ hook_event_name: "SessionStart", source: "resume", cwd: "/p" });
-  expect(start).toEqual({ kind: "start", prompt: "", cwd: "/p", replayed: true });
+  expect(start).toEqual({
+    kind: "start",
+    prompt: "",
+    cwd: "/p",
+    replayed: true,
+    subagent: false,
+  });
   expect(JSON.parse(claude.render(start, answer))).toEqual({
     systemMessage: answer.message,
     hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: answer.context },
@@ -77,4 +83,34 @@ test("Claude Code and Codex keep their contract", () => {
   const prompt = claude.parse({ prompt: "Gracias", cwd: "/p" });
   expect(claude.render(prompt, { context: "", message: "Loadken · x" })).toBe("");
   expect(() => adapterFor("cursor")).toThrow("Unknown agent: cursor");
+});
+
+test("Claude Code and Codex: tells the agent of a session from a subagent, by its agent_id", () => {
+  const claude = adapterFor();
+  const named = { agent_type: "backend", cwd: "/p" };
+  // claude --agent backend
+  const session = { ...named, hook_event_name: "SessionStart", source: "startup" };
+  expect(claude.parse(session)).toMatchObject({ kind: "start", agent: "backend", subagent: false });
+  const prompt = { ...named, hook_event_name: "UserPromptSubmit", prompt: "Add a form" };
+  expect(claude.parse(prompt)).toMatchObject({ kind: "prompt", agent: "backend", subagent: false });
+  expect(claude.parse({ ...prompt, agent_id: "a1" })).toMatchObject({
+    kind: "prompt",
+    agent: "backend",
+    subagent: true,
+  });
+
+  const start = claude.parse({ ...named, hook_event_name: "SubagentStart", agent_id: "a1" });
+  expect(start).toEqual({
+    kind: "start",
+    prompt: "",
+    cwd: "/p",
+    replayed: false,
+    agent: "backend",
+    subagent: true,
+  });
+  expect(JSON.parse(claude.render(start, answer))).toEqual({
+    systemMessage: answer.message,
+    hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: answer.context },
+  });
+  expect(claude.render(start, { context: "", message: "" })).toBe("");
 });

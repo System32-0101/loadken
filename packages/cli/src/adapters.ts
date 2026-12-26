@@ -8,12 +8,16 @@ import { updateLines, updateQuote } from "./update.ts";
 
 /** A hook event, the same for every agent. */
 export interface HookEvent {
-  /** The start of a session, or a prompt the user just sent. */
+  /** The start of a session or of a subagent, or a prompt just sent to it. */
   kind: "start" | "prompt";
   prompt: string;
   cwd: string;
   /** The agent replays the session's transcript, with what Loadken said when it began. */
   replayed: boolean;
+  /** The agent's name, when it says it: a session's, with `claude --agent`, or a subagent's. */
+  agent?: string;
+  /** It comes from a subagent, which can't ask the user anything. */
+  subagent?: boolean;
 }
 
 /** What Loadken has to say: text for the agent, and a line for the user. Either may be empty. */
@@ -39,20 +43,29 @@ const text = (value: unknown) => (typeof value === "string" ? value : "");
  */
 const REPLAYED = ["resume", "fork"];
 
-/** Claude Code and Codex: SessionStart and UserPromptSubmit, snake_case in, hookSpecificOutput out. */
+/**
+ * Claude Code and Codex: SessionStart, SubagentStart and UserPromptSubmit, snake_case in,
+ * hookSpecificOutput out. Both send agent_id only from a subagent. In agent_type, the name, Claude
+ * Code also says the agent of the session; Codex doesn't.
+ */
 const claudeCode: Adapter = {
   parse: (input) => {
     const start = input.hook_event_name === "SessionStart";
+    const subagentStart = input.hook_event_name === "SubagentStart";
+    const agent = text(input.agent_type);
     return {
-      kind: start ? "start" : "prompt",
+      kind: start || subagentStart ? "start" : "prompt",
       prompt: text(input.prompt),
       cwd: text(input.cwd),
       replayed: start && REPLAYED.includes(text(input.source)),
+      ...(agent && { agent }),
+      subagent: subagentStart || (!start && Boolean(input.agent_id)),
     };
   },
   render: (event, { context, message }) => {
     if (!event) return "";
-    const hookEventName = event.kind === "start" ? "SessionStart" : "UserPromptSubmit";
+    const start = event.subagent ? "SubagentStart" : "SessionStart";
+    const hookEventName = event.kind === "start" ? start : "UserPromptSubmit";
     // A prompt with nothing for the agent shows the user nothing either.
     if (!context && (event.kind === "prompt" || !message)) return "";
     return JSON.stringify({

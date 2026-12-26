@@ -104,7 +104,7 @@ Each one was read in full, scripts included, and checked against the security au
 | Codex       | Its hooks run; its answers are not tested yet |
 | Antigravity | Set up from its documentation, not tested yet |
 
-Loadken adds a `UserPromptSubmit` hook and a `SessionStart` hook to `.claude/settings.local.json` or `.codex/hooks.json`. In Antigravity (the app, the IDE and `agy`) it adds a `loadken` hook with `SessionStart` and `PreInvocation` to `.agents/hooks.json`. It leaves the rest of each file as it was. Cursor and other MCP clients are on the [Roadmap](https://dmrstudio.gitbook.io/loadken/docs/changelog/roadmap).
+Loadken adds `UserPromptSubmit`, `SessionStart` and `SubagentStart` hooks to `.claude/settings.local.json` or `.codex/hooks.json`. In Antigravity (the app, the IDE and `agy`) it adds a `loadken` hook with `SessionStart` and `PreInvocation` to `.agents/hooks.json`. It leaves the rest of each file as it was. Cursor and other MCP clients are on the [Roadmap](https://dmrstudio.gitbook.io/loadken/docs/changelog/roadmap).
 
 ## Settings
 
@@ -115,7 +115,11 @@ All optional. Change them with `npx loadken@alpha`, or edit `loadken.json` in th
   "ask": true,
   "sources": ["project", "computer"],
   "always": ["seo-audit"],
-  "essentials": ["prompt-enhancer", "verification-before-completion"]
+  "everAsk": ["graphify"],
+  "essentials": ["prompt-enhancer", "verification-before-completion"],
+  "skillSets": {
+    "backend": { "always": ["api-conventions"] }
+  }
 }
 ```
 
@@ -124,7 +128,9 @@ All optional. Change them with `npx loadken@alpha`, or edit `loadken.json` in th
 | `ask`        | Ask which suggested skills to use. With `false`, the agent chooses                                                                           |
 | `sources`    | Where suggestions come from: `project`, `computer` and, only if you add it, `skills.sh`. With `["project"]`, a whole team gets the same ones |
 | `always`     | Skills to use in every request, without asking: their instructions open each session                                                         |
+| `everAsk`    | Skills your agent asks you about in every request, before the suggestions                                                                    |
 | `essentials` | Essential skills to offer before the suggestions                                                                                             |
+| `skillSets`  | Settings of their own for some agents, by name: `claude --agent backend`, or a subagent called `backend`                                     |
 
 Commit `loadken.json` to share it with your team. See [Configuration](https://dmrstudio.gitbook.io/loadken/docs/reference/configuration).
 

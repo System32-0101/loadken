@@ -201,6 +201,131 @@ test("essentials come first with requests, not with a thanks, and are not sugges
   await rm(config);
 });
 
+test("asks about the everAsk skills in every request, not with a thanks", async () => {
+  const user = join(dir, "home/.loadken.json");
+  const config = join(project, "loadken.json");
+  await Bun.write(user, '{ "everAsk": ["vue-forms", "graphify"] }');
+
+  const start = JSON.parse(
+    loadken(["hook"], { hook_event_name: "SessionStart", cwd: project }).stdout,
+  );
+  expect(start.hookSpecificOutput.additionalContext).toContain("- vue-forms: Build Vue forms");
+  expect(start.systemMessage).toBe(
+    "Loadken: graphify is set to everAsk, but no installed skill has that name. Check loadken.json and ~/.loadken.json.",
+  );
+
+  for (const ask of [true, false]) {
+    await Bun.write(config, JSON.stringify({ ask }));
+    const output = JSON.parse(hook("Add a form to the signup page").stdout);
+    const text: string = output.hookSpecificOutput.additionalContext;
+    expect(text).toContain("- vue-forms (");
+    expect(text).toContain("Don't ask again this session");
+    // One question: with ask off, the agent chooses among the suggested skills.
+    expect(text.match(/your first step is to ask/g)).toHaveLength(1);
+    expect(text.includes("read its file before you start")).toBe(!ask);
+    expect(output.systemMessage).toBe("Loadken · react-forms · loadken.dmrstudio.dev");
+    // A request nothing else fits.
+    expect(context("Explain this repository")).toContain("- vue-forms (");
+    for (const prompt of ["Gracias", "sigue"]) expect(hook(prompt).stdout).toBe("");
+  }
+
+  // Two words with no task are no request, but Loadken's question can always be stopped.
+  const caveman = join(project, ".agents/skills/caveman");
+  await Bun.write(
+    join(caveman, "SKILL.md"),
+    "---\nname: caveman\ndescription: Talk like a caveman\n---\n",
+  );
+  const short = context("talk caveman");
+  expect(short).toContain("- caveman: ");
+  expect(short).toContain("Don't ask again this session");
+  await rm(caveman, { recursive: true });
+
+  // Neither suggested nor asked about twice.
+  await Bun.write(config, '{ "everAsk": ["react-forms"] }');
+  expect(context("Add a form").match(/- react-forms/g)).toHaveLength(1);
+  await rm(config);
+  await rm(user);
+});
+
+test("a session with an agent uses its skill set, and tells the user", async () => {
+  const config = join(project, "loadken.json");
+  await Bun.write(
+    config,
+    JSON.stringify({
+      always: ["react-forms"],
+      skillSets: { backend: { ask: false, everAsk: ["react-forms"] }, "docs:writer": {} },
+    }),
+  );
+  const run = (input: object) =>
+    JSON.parse(loadken(["hook"], { cwd: project, source: "startup", ...input }).stdout);
+  const start = (agent: object) => run({ hook_event_name: "SessionStart", ...agent });
+
+  const backend = start({ agent_type: "backend" });
+  expect(backend.systemMessage).toBe("Loadken · skill set: backend · loadken.dmrstudio.dev");
+  expect(backend.hookSpecificOutput.additionalContext).toContain("ever-ask skills");
+  expect(backend.hookSpecificOutput.additionalContext).not.toContain("<skill");
+  const prompt = run({ prompt: "Add a form", agent_type: "backend" });
+  expect(prompt.hookSpecificOutput.additionalContext).toContain("Don't ask again this session");
+
+  expect(start({ agent_type: "docs:writer" }).systemMessage).toBe(
+    "Loadken · skill set: docs:writer · always: react-forms · loadken.dmrstudio.dev",
+  );
+  for (const agent of [{}, { agent_type: "other" }]) {
+    const general = start(agent);
+    expect(general.systemMessage).toBe("Loadken · always: react-forms · loadken.dmrstudio.dev");
+    expect(general.hookSpecificOutput.additionalContext).toContain('<skill name="react-forms"');
+  }
+  await rm(config);
+});
+
+test("a subagent gets the skills of its skill set, without questions, and any other nothing", async () => {
+  const config = join(project, "loadken.json");
+  await Bun.write(
+    config,
+    JSON.stringify({
+      sources: ["computer", "skills.sh"],
+      always: ["react-forms"],
+      skillSets: { backend: { everAsk: ["vue-forms"] } },
+    }),
+  );
+  const run = (input: object) =>
+    loadken(["hook"], { cwd: project, agent_id: "a1", ...input }).stdout;
+  const start = { hook_event_name: "SubagentStart" };
+  const prompt = { hook_event_name: "UserPromptSubmit", prompt: "Add a form to the signup page" };
+
+  for (const agent_type of ["Explore", ""]) {
+    expect(run({ ...start, agent_type })).toBe("");
+    expect(run({ ...prompt, agent_type })).toBe("");
+  }
+
+  const output = JSON.parse(run({ ...start, agent_type: "backend" }));
+  expect(output.hookSpecificOutput.hookEventName).toBe("SubagentStart");
+  expect(output.systemMessage).toContain("skill set: backend · always: react-forms");
+  const text: string = output.hookSpecificOutput.additionalContext;
+  expect(text).toContain('<skill name="react-forms"');
+  expect(text).toContain("You can't ask the user");
+  expect(text).toMatch(/- vue-forms: Build Vue forms \(.+SKILL\.md\)/);
+
+  const { additionalContext } = JSON.parse(
+    run({ ...prompt, agent_type: "backend" }),
+  ).hookSpecificOutput;
+  expect(additionalContext).toContain("- vue-forms (");
+  expect(additionalContext).toContain("read its file before you start");
+  expect(additionalContext).not.toContain("your first step is to ask");
+  expect(additionalContext).not.toContain("search");
+  await rm(config);
+});
+
+test("a subagent in a project of which only the language is known hears of no list it lacks", async () => {
+  const python = join(dir, "python-subagent");
+  await Bun.write(join(python, "pyproject.toml"), '[project]\nname = "api"\n');
+  await Bun.write(join(python, "loadken.json"), '{ "skillSets": { "backend": {} } }');
+  const prompt = { cwd: python, prompt: "Add an endpoint to cancel an order" };
+  expect(loadken(["hook"], prompt).stdout).toContain("listed at the start of the session");
+  const subagent = { ...prompt, agent_id: "a1", agent_type: "backend" };
+  expect(loadken(["hook"], subagent).stdout).toBe("");
+});
+
 test("knowing only the project's language, it lets the agent choose among the skills that fit", async () => {
   const python = join(dir, "python-project");
   await Bun.write(join(python, "pyproject.toml"), '[project]\nname = "api"\n');
@@ -275,6 +400,20 @@ test("announces a newer version in a box once a day, and in one line in the othe
   const newer = { checkedAt: Date.now(), latest: "0.1.0-alpha.99" };
   await Bun.write(cache, JSON.stringify(newer));
 
+  // A subagent neither shows it nor uses up the day's announcement, with a skill set or without.
+  const config = join(project, "loadken.json");
+  await Bun.write(config, '{ "skillSets": { "backend": { "always": ["react-forms"] } } }');
+  for (const agent_type of ["backend", "Explore"]) {
+    const subagent = { agent_id: "a1", agent_type };
+    const said =
+      run({ ...subagent, hook_event_name: "SubagentStart" }) +
+      run({ ...subagent, prompt: "Haz el formulario de contacto" });
+    expect(said.includes("react-forms")).toBe(agent_type === "backend");
+    expect(said).not.toContain("is out");
+  }
+  expect(await Bun.file(cache).json()).toEqual(newer);
+  await rm(config);
+
   // Turned off, or in a resumed session, it neither shows nor counts as shown.
   expect(start({ LOADKEN_NO_UPDATE_CHECK: "1" })).toBe("");
   expect(run({ hook_event_name: "SessionStart", source: "resume" })).toBe("");
@@ -309,10 +448,18 @@ test("announces a newer version in a box once a day, and in one line in the othe
 
 test("a project connected by an older Loadken gets the current hooks", async () => {
   const ours = { hooks: [{ type: "command", command: 'node "/home/.loadken/loadken.mjs" hook' }] };
-  // Before 0.1.0-alpha.7 no session hook; with it, one that also ran on resumed sessions.
+  const session = { matcher: "startup|clear|compact", ...ours };
+  const mine = { hooks: [{ type: "command", command: "echo mine" }] };
+  // Before 0.1.0-alpha.7 no session hook; with it, one that also ran on resumed sessions. Before
+  // 0.1.0-alpha.13 no subagent hook, and the user may have one.
   for (const [name, before] of [
     ["older-project", { UserPromptSubmit: [ours] }],
     ["alpha7-project", { UserPromptSubmit: [ours], SessionStart: [ours] }],
+    ["alpha12-project", { UserPromptSubmit: [ours], SessionStart: [session] }],
+    [
+      "own-subagent-hook",
+      { UserPromptSubmit: [ours], SessionStart: [session], SubagentStart: [mine] },
+    ],
   ] as const) {
     const settings = join(dir, name, ".codex/hooks.json");
     await Bun.write(settings, JSON.stringify({ hooks: before }));
@@ -326,8 +473,66 @@ test("a project connected by an older Loadken gets the current hooks", async () 
     expect(hooks.SessionStart).toEqual([
       { matcher: "startup|clear|compact", hooks: [expect.objectContaining({ timeout: 5 })] },
     ]);
+    // For every subagent: no matcher.
+    expect(hooks.SubagentStart).toEqual([
+      ...("SubagentStart" in before ? [mine] : []),
+      { hooks: [expect.objectContaining({ timeout: 5 })] },
+    ]);
     // Once current, it is left alone.
     expect(loadken([], undefined, join(dir, name)).stdout).not.toContain("Updated");
+  }
+});
+
+test("a half-written group or a broken file of the user's doesn't stop a project's setup", async () => {
+  const folder = join(dir, "half-written");
+  const settings = join(folder, ".claude/settings.local.json");
+  await Bun.write(settings, '{ "hooks": { "SubagentStart": [{ "matcher": "Explore" }] } }');
+  const user = join(dir, "home/.claude/settings.json");
+  const connect = () => loadken(["--agents", "claude-code"], undefined, folder);
+  expect(connect()).toMatchObject({ code: 0, stderr: "" });
+  await Bun.write(user, "{ hooks");
+  expect(connect()).toMatchObject({ code: 0, stderr: "" });
+  const { hooks } = await Bun.file(settings).json();
+  expect(hooks.SubagentStart).toHaveLength(2);
+  expect(await Bun.file(user).text()).toBe("{ hooks");
+  await rm(user);
+});
+
+test("hooks for all projects from before 0.1.0-alpha.13 get the start of subagents", async () => {
+  const folder = join(dir, "global-outdated");
+  await Bun.write(join(folder, "package.json"), "{}");
+  const own = { matcher: "Explore", hooks: [{ type: "command", command: "echo mine" }] };
+  for (const [file, args] of [
+    [".claude/settings.json", "hook --global"],
+    [".codex/hooks.json", "hook --agent codex --global"],
+  ] as const) {
+    const user = join(dir, "home", file);
+    const command = `node "/home/.loadken/loadken.mjs" ${args}`;
+    const ours = { hooks: [{ type: "command", command, timeout: 5 }] };
+    await Bun.write(
+      user,
+      JSON.stringify({
+        hooks: {
+          UserPromptSubmit: [ours],
+          SessionStart: [{ matcher: "startup|clear|compact", ...ours }],
+          SubagentStart: [own],
+        },
+      }),
+    );
+    const run = loadken([], undefined, folder);
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain(`~/${file}`);
+    const { hooks } = await Bun.file(user).json();
+    expect(hooks.SubagentStart).toHaveLength(2);
+    expect(hooks.SubagentStart[0]).toEqual(own);
+    expect(hooks.SubagentStart[1].matcher).toBeUndefined();
+    expect(hooks.SubagentStart[1].hooks[0].command).toEndWith(` ${args}`);
+    expect(loadken([], undefined, folder).stdout).not.toContain("Updated");
+
+    // Off: the user's own stays.
+    expect(loadken(["--agents", "", "--global"], undefined, folder).code).toBe(0);
+    expect((await Bun.file(user).json()).hooks.SubagentStart).toEqual([own]);
+    await rm(user);
   }
 });
 
@@ -445,7 +650,11 @@ test("Codex's hooks for all projects give way to its own hooks, not to Claude Co
 
   // Off for all projects: Loadken knows its own command.
   expect(loadken(["--agents", "", "--global"], undefined, both).code).toBe(0);
-  expect((await Bun.file(user).json()).hooks).toEqual({ UserPromptSubmit: [], SessionStart: [] });
+  expect((await Bun.file(user).json()).hooks).toEqual({
+    UserPromptSubmit: [],
+    SessionStart: [],
+    SubagentStart: [],
+  });
   await rm(user);
 });
 
@@ -496,12 +705,21 @@ test("connects the chosen agents and keeps their other settings", async () => {
     { matcher: "startup|clear|compact", hooks: [expect.objectContaining({ timeout: 5 })] },
   ]);
   expect(await starts(codex)).toEqual([]);
+  const subagents = async (path: string) => (await Bun.file(path).json()).hooks.SubagentStart;
+  expect(await subagents(claude)).toEqual([{ hooks: [expect.objectContaining({ timeout: 5 })] }]);
+  expect(await subagents(codex)).toEqual([]);
 
   // Once set up, running it again shows how.
   const status = loadken([], undefined, project).stdout;
   expect(status).toContain("Codex (off)");
   expect(status).toContain("project, computer");
   expect(status).not.toContain("skills.sh");
+  const config = join(project, "loadken.json");
+  await Bun.write(config, '{ "everAsk": ["react-forms", "graphify"], "skillSets": { "qa": {} } }');
+  const lists = loadken([], undefined, project).stdout;
+  expect(lists).toMatch(/Ever ask +react-forms, graphify \(not installed\)/);
+  expect(lists).toMatch(/Skill sets +qa/);
+  await rm(config);
 
   // npx runs Loadken from a temporary folder: the hook must work without it.
   await rm(join(dir, "main.js"));

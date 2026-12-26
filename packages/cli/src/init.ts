@@ -75,25 +75,41 @@ async function askUse({ ask, sources }: Config): Promise<Pick<Config, "ask" | "s
   );
 }
 
-/** Skills the project always uses. The user's own list is edited in their home folder. */
-async function askAlways(cwd: string): Promise<string[] | null> {
-  const personal = readUserConfig().always ?? [];
-  const current = readProjectConfig(cwd).always ?? [];
+/**
+ * Asks for a list of the project's: the skills it always uses, or those to ask about in every
+ * request. The user's own list is edited in their home folder. Those `taken` by another list are
+ * not offered.
+ */
+async function askSkills(
+  cwd: string,
+  list: "always" | "everAsk",
+  question: string,
+  taken: string[] = [],
+): Promise<string[] | null> {
+  const personal = readUserConfig()[list] ?? [];
+  const current = readProjectConfig(cwd)[list] ?? [];
   const options: Choice[] = localSkills(cwd)
     .map(({ id }) => id.replace("skill:", ""))
-    .filter((name) => !personal.includes(name))
+    .filter((name) => !personal.includes(name) && !taken.includes(name))
     .sort()
     .map((name) => ({ value: name, label: name }));
   if (!options.length) return current;
 
   const isOption = (name: string) => options.some(({ value }) => value === name);
-  const chosen = await choose(
-    "Which skills should it always use, without asking?",
-    options,
-    current.filter(isOption),
-  );
+  const chosen = await choose(question, options, current.filter(isOption));
   // Keeps the skills a teammate chose and this computer does not have.
   return chosen && [...current.filter((name) => !isOption(name)), ...chosen];
+}
+
+const askAlways = (cwd: string) =>
+  askSkills(cwd, "always", "Which skills should it always use, without asking?");
+
+/** After the always-on skills, the project's and the user's: a skill is in one list only. */
+async function askEverAsk(cwd: string, always: string[]) {
+  const taken = [...always, ...(readUserConfig().always ?? [])];
+  const question = "Which skills should it ask you about in every request?";
+  const everAsk = await askSkills(cwd, "everAsk", question, taken);
+  return everAsk?.filter((name) => !always.includes(name));
 }
 
 const installedNames = (cwd: string) => localSkills(cwd).map(({ id }) => id.replace("skill:", ""));
@@ -195,7 +211,7 @@ async function askProjectEssentials(cwd: string): Promise<string[] | null> {
 
   const isOption = (name: string) => options.some((essential) => essential.name === name);
   const chosen = await askEssentials(options, current);
-  // Keeps the names the catalog no longer has, as askAlways keeps a teammate's skills.
+  // Keeps the names the catalog no longer has, as askSkills keeps a teammate's skills.
   return chosen && [...current.filter((name) => !isOption(name)), ...chosen];
 }
 
@@ -269,7 +285,7 @@ const connectedIn = (cwd: string, scope: Scope) =>
 /** Later runs: shows how Loadken is set up and lets the user change it. */
 async function manage(cwd: string) {
   const config = loadConfig(cwd);
-  const { ask, sources, always, essentials } = config;
+  const { ask, sources, always, everAsk, essentials, skillSets } = config;
   const connected = connectedIn(cwd, "project");
   const everywhere = connectedIn(cwd, "computer");
   const agents = AGENTS.map(({ id, name }) =>
@@ -283,11 +299,14 @@ async function manage(cwd: string) {
   printFact("Choice", ask ? "asks which skills to use" : "the agent chooses");
   printFact("Sources", sources.join(", ") || "none");
   const installed = installedNames(cwd);
-  const alwaysSaid = always.map((name) =>
-    installed.includes(name) ? name : dim(`${name} (not installed)`),
-  );
-  printFact("Always", alwaysSaid.join(", ") || "none");
+  const said = (names: string[]) =>
+    names
+      .map((name) => (installed.includes(name) ? name : dim(`${name} (not installed)`)))
+      .join(", ") || "none";
+  printFact("Always", said(always));
+  printFact("Ever ask", said(everAsk));
   printFact("Essentials", essentials.join(", ") || "none");
+  printFact("Skill sets", skillSets.join(", ") || "none");
   if (!process.stdin.isTTY) return;
 
   const change = await pick("What do you want to change?", [
@@ -303,15 +322,31 @@ async function manage(cwd: string) {
   if (change === "settings") {
     const use = await askUse(config);
     const projectAlways = use && (await askAlways(cwd));
-    const projectEssentials = projectAlways && (await askProjectEssentials(cwd));
-    if (!use || !projectAlways || !projectEssentials) return nothingChanged();
-    saveProjectConfig(cwd, { ...use, always: projectAlways, essentials: projectEssentials });
+    const projectEverAsk = projectAlways && (await askEverAsk(cwd, projectAlways));
+    const projectEssentials = projectEverAsk && (await askProjectEssentials(cwd));
+    if (!use || !projectAlways || !projectEverAsk || !projectEssentials) return nothingChanged();
+    saveProjectConfig(cwd, {
+      ...use,
+      always: projectAlways,
+      everAsk: projectEverAsk,
+      essentials: projectEssentials,
+    });
     const lacking = missing(projectEssentials, installedNames(cwd));
     if (lacking.length) console.log();
     await installEssentials(cwd, lacking, "project");
     return console.log("\n  Saved in loadken.json. It applies from your next prompt.\n");
   }
   console.log();
+}
+
+/** The user's own files don't stop a project's setup: one that can't be read is left for later. */
+function needsUpdate(cwd: string, agent: Agent, scope: Scope) {
+  try {
+    return isOutdated(cwd, agent, scope);
+  } catch (error) {
+    if (scope === "project") throw error;
+    return false;
+  }
 }
 
 /**
@@ -340,10 +375,11 @@ export async function init(cwd: string, given?: string[], global = false) {
     }),
   ];
   const isRefreshed = refreshInstalled();
-  // Hooks from before 0.1.0-alpha.8 open no session, or also the resumed ones. Codex's for all
-  // projects, from before 0.1.0-alpha.11, don't name it.
+  // Hooks from before 0.1.0-alpha.8 open no session, or also the resumed ones, and those from
+  // before 0.1.0-alpha.13 no subagent. Codex's for all projects, from before 0.1.0-alpha.11, don't
+  // name it.
   const updated = (["project", "computer"] as const).flatMap((scope) =>
-    AGENTS.filter((agent) => isOutdated(cwd, agent, scope)).map((agent) => ({ agent, scope })),
+    AGENTS.filter((agent) => needsUpdate(cwd, agent, scope)).map((agent) => ({ agent, scope })),
   );
   for (const { agent, scope } of updated) connect(cwd, agent, true, scope);
   if (global && !given) throw new Error("--global connects the agents given with --agents");
