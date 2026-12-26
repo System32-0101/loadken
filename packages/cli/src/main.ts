@@ -5,7 +5,8 @@ import pkg from "../package.json" with { type: "json" };
 import { hook } from "./hook.ts";
 import { init } from "./init.ts";
 import { search } from "./search.ts";
-import { checkForUpdate } from "./update.ts";
+import { printBox } from "./ui.ts";
+import { checkForUpdate, newerVersion, updateLines } from "./update.ts";
 
 const HELP = `Usage: loadken [command] [options]
 
@@ -35,6 +36,10 @@ async function main() {
   });
   const [command, ...rest] = positionals;
   const global = values.global ?? false;
+
+  // Only for people: agents run search and the hook, and scripts read the version.
+  const latest = process.stdout.isTTY && command !== "hook" ? newerVersion() : null;
+  if (latest) printBox(updateLines(latest));
 
   if (values.version) console.log(pkg.version);
   else if (values.help) console.log(HELP);

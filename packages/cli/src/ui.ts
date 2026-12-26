@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { stripVTControlCharacters } from "node:util";
 import { isCancel, MultiSelectPrompt, SelectPrompt } from "@clack/core";
 
 const { stdout } = process;
@@ -34,9 +35,28 @@ export async function printMarked(text: string, rest = "") {
   stdout.write(`  ${mark(padded)} ${rest}\n`);
 }
 
-/** Prints a fact with its name aligned in a column. */
-export const printFact = (name: string, value: string) =>
-  console.log(`  ${dim(name.padEnd(10))} ${value}`);
+/** A fact with its name aligned in a column. */
+export const fact = (name: string, value: string) => `${dim(name.padEnd(10))} ${value}`;
+export const printFact = (name: string, value: string) => console.log(`  ${fact(name, value)}`);
+
+/** Frames lines so that they stand out. Returns the rows. */
+export function box(lines: string[]): string[] {
+  const length = (line: string) => stripVTControlCharacters(line).length;
+  const width = Math.max(...lines.map(length));
+  const edge = "─".repeat(width + 4);
+  return [
+    `╭${edge}╮`,
+    ...lines.map((line) => `│  ${line}${" ".repeat(width - length(line))}  │`),
+    `╰${edge}╯`,
+  ];
+}
+
+/** Prints lines in a box, or on their own in a terminal too narrow for it. */
+export function printBox(lines: string[]) {
+  const rows = box(lines);
+  const isNarrow = stdout.columns < `  ${rows[0]}`.length;
+  console.log(`\n${(isNarrow ? lines : rows).map((row) => `  ${row}`).join("\n")}\n`);
+}
 
 export interface Choice<T extends string = string> {
   value: T;

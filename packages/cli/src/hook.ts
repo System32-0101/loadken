@@ -9,11 +9,11 @@ import {
   shortlist,
 } from "@loadken/core";
 import { type LocalSkill, localSkills } from "@loadken/providers";
-import { type Answer, adapterFor, type HookEvent } from "./adapters.ts";
+import { type Adapter, type Answer, adapterFor, type HookEvent } from "./adapters.ts";
 import { AGENTS, hasOwnHooks } from "./agents.ts";
 import { loadConfig } from "./config.ts";
 import { shorten } from "./text.ts";
-import { newerVersion, updateNotice } from "./update.ts";
+import { claimDaily, newerVersion, updateNotice, updateRequest } from "./update.ts";
 
 interface Recommendation {
   /** What Loadken read: the project's technologies, and what the request asks to do and where. */
@@ -225,9 +225,10 @@ function projectCatalog(profile: ProjectProfile, skills: LocalSkill[]) {
 
 /**
  * Answers the SessionStart hook: the always-on skills, the essentials described once so that
- * prompts only name them, and the names that match no skill.
+ * prompts only name them, and the names that match no skill. The text that goes before it takes
+ * `reserved` characters.
  */
-function sessionStart(cwd: string): Answer {
+function sessionStart(cwd: string, reserved: number): Answer {
   const config = loadConfig(cwd);
   const { always } = config;
   const installed = localSkills(cwd);
@@ -237,12 +238,7 @@ function sessionStart(cwd: string): Answer {
   );
   const found = names(skills);
   const absent = always.filter((name) => !found.includes(name));
-  const latest = newerVersion();
-  const update = latest ? updateNotice(latest) : null;
-  const before = [
-    ...(update ? [update.context] : []),
-    ...(essentials.length ? [SESSION_ESSENTIALS, ...list(essentials)] : []),
-  ].join("\n");
+  const before = essentials.length ? [SESSION_ESSENTIALS, ...list(essentials)].join("\n") : "";
   const opening = [
     before,
     session(
@@ -251,7 +247,7 @@ function sessionStart(cwd: string): Answer {
         const skill = skills.find(({ id }) => id === `skill:${name}`);
         return skill ? [{ name, path: skill.path, text: body(skill.path) }] : [];
       }),
-      before.length + 1,
+      reserved + before.length + 1,
     ),
   ]
     .filter(Boolean)
@@ -260,13 +256,12 @@ function sessionStart(cwd: string): Answer {
   const additionalContext = [
     opening,
     catalog
-      ? catalogText(catalog.fitting, catalog.others, SESSION_BUDGET - opening.length - 1)
+      ? catalogText(catalog.fitting, catalog.others, SESSION_BUDGET - reserved - opening.length - 1)
       : "",
   ]
     .filter(Boolean)
     .join("\n");
   const message = [
-    ...(update ? [update.systemMessage] : []),
     ...(found.length ? [`Loadken · always: ${found.join(", ")} · ${SITE}`] : []),
     ...(absent.length
       ? [
@@ -279,10 +274,29 @@ function sessionStart(cwd: string): Answer {
 
 const SILENT: Answer = { context: "", message: "" };
 
-/** What Loadken says to an event, whatever the agent. */
-export function answer({ kind, prompt, cwd, replayed }: HookEvent): Answer {
-  if (kind === "prompt") return promptSubmit(prompt, cwd);
-  return replayed ? SILENT : sessionStart(cwd);
+/**
+ * What Loadken says to an event, whatever the agent. A newer version goes first: once a day the way
+ * the agent `announce`s it, and in one line in the other sessions.
+ */
+export function answer(
+  { kind, prompt, cwd, replayed }: HookEvent,
+  announce: Adapter["announce"],
+): Answer {
+  if (replayed) return SILENT;
+  const latest = newerVersion();
+  const isAnnounced = latest !== null && claimDaily("announcedAt");
+  const request = isAnnounced ? `${updateRequest(latest)}\n` : "";
+  const { context, message } =
+    kind === "prompt" ? promptSubmit(prompt, cwd) : sessionStart(cwd, request.length);
+  const update = isAnnounced
+    ? announce(latest)
+    : latest && kind === "start"
+      ? updateNotice(latest)
+      : "";
+  return {
+    context: (request + context).trimEnd(),
+    message: [update, message].filter(Boolean).join("\n"),
+  };
 }
 
 /**
@@ -297,7 +311,10 @@ export function hook(input: Record<string, unknown>, agent = "claude-code", glob
   const connected = AGENTS.find(({ id }) => id === agent);
   const isShadowed =
     global && normalized !== null && connected && hasOwnHooks(normalized.cwd, connected);
-  return adapter.render(normalized, normalized && !isShadowed ? answer(normalized) : SILENT);
+  return adapter.render(
+    normalized,
+    normalized && !isShadowed ? answer(normalized, adapter.announce) : SILENT,
+  );
 }
 
 function promptSubmit(prompt: string, cwd: string): Answer {

@@ -32,20 +32,20 @@ beforeAll(async () => {
 
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
+/** Keeps the tests away from the settings of whoever runs them. */
+const sandbox = () => ({
+  ...process.env,
+  HOME: join(dir, "home"),
+  USERPROFILE: join(dir, "home"),
+  CODEX_HOME: "",
+  // No test asks npm for a new version, unless it says so.
+  LOADKEN_NO_UPDATE_CHECK: "1",
+});
+
 function loadken(args: string[], input?: object, cwd = dir, env: Record<string, string> = {}) {
-  const home = join(dir, "home");
   const run = Bun.spawnSync(["node", join(dir, "main.js"), ...args], {
     cwd,
-    env: {
-      ...process.env,
-      HOME: home,
-      USERPROFILE: home,
-      // Never the Codex settings of whoever runs the tests.
-      CODEX_HOME: "",
-      // No test asks npm for a new version, unless it says so.
-      LOADKEN_NO_UPDATE_CHECK: "1",
-      ...env,
-    },
+    env: { ...sandbox(), ...env },
     stdin: Buffer.from(JSON.stringify(input ?? {})),
   });
   return {
@@ -111,7 +111,7 @@ test("reads files and input saved with a byte order mark, as Windows PowerShell 
   await Bun.write(join(bom, "loadken.json"), '\uFEFF{ "ask": false }');
   const run = Bun.spawnSync(["node", join(dir, "main.js"), "hook"], {
     cwd: bom,
-    env: { ...process.env, HOME: join(dir, "home"), USERPROFILE: join(dir, "home") },
+    env: sandbox(),
     stdin: Buffer.from(`\uFEFF${JSON.stringify({ prompt: "Add a form", cwd: bom })}`),
   });
   expect(run.exitCode).toBe(0);
@@ -266,23 +266,42 @@ test("moves a project set up with Kynter, its old name, to Loadken", async () =>
   expect(await Bun.file(join(old, "loadken.json")).json()).toEqual({ ask: false });
 });
 
-test("a session tells about a newer version, once npm has said there is one", async () => {
+test("announces a newer version in a box once a day, and in one line in the other sessions", async () => {
   const cache = join(dir, "home/.loadken/update.json");
-  const start = (env = {}) =>
-    loadken(["hook"], { hook_event_name: "SessionStart", cwd: project }, dir, {
-      LOADKEN_NO_UPDATE_CHECK: "",
-      ...env,
-    }).stdout;
-  await Bun.write(cache, JSON.stringify({ checkedAt: Date.now(), latest: "0.1.0-alpha.99" }));
+  const run = (input: object, env = {}) =>
+    loadken(["hook"], { cwd: project, ...input }, dir, { LOADKEN_NO_UPDATE_CHECK: "", ...env })
+      .stdout;
+  const start = (env = {}) => run({ hook_event_name: "SessionStart" }, env);
+  const newer = { checkedAt: Date.now(), latest: "0.1.0-alpha.99" };
+  await Bun.write(cache, JSON.stringify(newer));
 
-  const output = JSON.parse(start());
-  expect(output.systemMessage).toBe(
-    `Loadken 0.1.0-alpha.99 is out (you have ${pkg.version}). Update: npx loadken@alpha`,
-  );
-  expect(output.hookSpecificOutput.additionalContext).toContain("show the user this box");
-
-  // Turned off, and up to date: nothing.
+  // Turned off, or in a resumed session, it neither shows nor counts as shown.
   expect(start({ LOADKEN_NO_UPDATE_CHECK: "1" })).toBe("");
+  expect(run({ hook_event_name: "SessionStart", source: "resume" })).toBe("");
+
+  const first = JSON.parse(start());
+  expect(first.systemMessage).toContain("│  Loadken 0.1.0-alpha.99 is out · you have");
+  expect(first.systemMessage).toContain("npx loadken@alpha");
+  expect(first.hookSpecificOutput.additionalContext).toContain("Start your next answer");
+  // What npm said is kept.
+  expect(await Bun.file(cache).json()).toMatchObject(newer);
+
+  expect(JSON.parse(start())).toEqual({
+    systemMessage: `Loadken 0.1.0-alpha.99 is out (you have ${pkg.version}). Update: npx loadken@alpha`,
+  });
+  expect(run({ prompt: "Gracias" })).toBe("");
+
+  // The next day, in a session left open: with the first prompt, and only that one.
+  const yesterday = Date.now() - 25 * 60 * 60 * 1000;
+  await Bun.write(cache, JSON.stringify({ ...newer, announcedAt: yesterday }));
+  const prompt = JSON.parse(run({ prompt: "Haz el formulario de contacto" }));
+  expect(prompt.systemMessage).toContain("│  Loadken 0.1.0-alpha.99 is out");
+  expect(prompt.systemMessage).toEndWith("Loadken · react-forms · loadken.dmrstudio.dev");
+  expect(prompt.hookSpecificOutput.additionalContext).toContain("Start your next answer");
+  expect(prompt.hookSpecificOutput.additionalContext).toContain("- react-forms");
+  expect(run({ prompt: "Haz el formulario de contacto" })).not.toContain("is out");
+
+  // Up to date: nothing.
   await Bun.write(cache, JSON.stringify({ checkedAt: Date.now(), latest: pkg.version }));
   expect(start()).toBe("");
   await rm(cache);
@@ -488,7 +507,7 @@ test("connects the chosen agents and keeps their other settings", async () => {
   await rm(join(dir, "main.js"));
   const [, { hooks }] = await groups(claude);
   const run = Bun.spawnSync(["bash", "-c", hooks[0].command], {
-    env: { ...process.env, HOME: join(dir, "home"), USERPROFILE: join(dir, "home") },
+    env: sandbox(),
     stdin: Buffer.from(JSON.stringify({ prompt: "Add a form", cwd: project })),
   });
   expect(run.stdout.toString()).toContain("react-forms");

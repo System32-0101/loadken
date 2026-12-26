@@ -4,15 +4,20 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { readJson } from "@loadken/core";
 import pkg from "../package.json" with { type: "json" };
+import { fact, mark } from "./ui.ts";
 
-/** What Loadken last learned from npm, and when. */
+/** What Loadken last learned from npm. */
 interface Check {
-  checkedAt: number;
   latest?: string;
+  /** When it last asked npm. */
+  checkedAt?: number;
+  /** When an agent last showed the user the whole announcement. */
+  announcedAt?: number;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
 const REGISTRY = "https://registry.npmjs.org/-/package/loadken/dist-tags";
+const CHANGELOG = "https://dmrstudio.gitbook.io/loadken/docs/changelog";
 
 const cacheFile = () => join(homedir(), ".loadken", "update.json");
 
@@ -28,6 +33,26 @@ function readCheck(): Check | null {
     return readJson(cacheFile());
   } catch {
     return null;
+  }
+}
+
+/** Adds to what is kept. Reads it again first: the hook and the background check both write it. */
+function remember(learned: Partial<Check>) {
+  mkdirSync(dirname(cacheFile()), { recursive: true });
+  writeFileSync(cacheFile(), `${JSON.stringify({ ...readCheck(), ...learned })}\n`);
+}
+
+/**
+ * Whether something done once a day is still to do today, and if so counts it as done. When it
+ * can't be counted it is not done, or it would be done again with every prompt.
+ */
+export function claimDaily(what: "checkedAt" | "announcedAt"): boolean {
+  if (Date.now() - (readCheck()?.[what] ?? 0) < DAY) return false;
+  try {
+    remember({ [what]: Date.now() });
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -58,49 +83,60 @@ export function isNewer(a: string, b: string): boolean {
 }
 
 /**
- * The newer version to tell the user about, or null. When the last check is more than a day old,
- * starts a new one in the background, so the agent never waits for npm.
+ * The newer version to tell the user about, or null. Once a day it starts a new check in the
+ * background, so the agent never waits for npm.
  */
 export function newerVersion(): string | null {
   if (isOff()) return null;
-  const check = readCheck();
-  if (!check || Date.now() - check.checkedAt > DAY) {
-    const script = process.argv[1];
-    if (script) {
-      spawn(process.execPath, [script, "update-check"], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      }).unref();
-    }
+  const script = process.argv[1];
+  if (script && claimDaily("checkedAt")) {
+    spawn(process.execPath, [script, "update-check"], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    }).unref();
   }
-  return check?.latest && isNewer(check.latest, pkg.version) ? check.latest : null;
+  const latest = readCheck()?.latest;
+  return latest && isNewer(latest, pkg.version) ? latest : null;
 }
 
 /** Asks npm for the newest version and keeps it. Only the version number is asked for. */
 export async function checkForUpdate() {
-  const previous = readCheck();
-  let latest = previous?.latest;
   try {
     const response = await fetch(REGISTRY, { signal: AbortSignal.timeout(5000) });
     const tags = (await response.json()) as Record<string, string>;
-    latest = tags[tag(pkg.version)] ?? latest;
+    const latest = tags[tag(pkg.version)];
+    if (latest) remember({ latest });
   } catch {
-    // Offline or npm is down: try again tomorrow.
+    // Offline or npm is down: it tries again tomorrow.
   }
-  mkdirSync(dirname(cacheFile()), { recursive: true });
-  writeFileSync(cacheFile(), `${JSON.stringify({ checkedAt: Date.now(), latest })}\n`);
 }
 
-/** The line the user sees, and the box the agent is asked to show. */
-export function updateNotice(latest: string) {
-  const command = `npx loadken@${tag(latest)}`;
-  return {
-    systemMessage: `Loadken ${latest} is out (you have ${pkg.version}). Update: ${command}`,
-    context: [
-      `Loadken: a new version of Loadken is out. In your first answer of this session, before anything else, show the user this box as it is, then go on:`,
-      `> **Loadken ${latest} is out** · you have ${pkg.version}`,
-      `> Update it: run \`${command}\` in one of your projects. Your agents use it from their next session.`,
-    ].join("\n"),
-  };
-}
+const updateCommand = (latest: string) => `npx loadken@${tag(latest)}`;
+
+/** One quiet line, for the sessions between announcements. */
+export const updateNotice = (latest: string) =>
+  `Loadken ${latest} is out (you have ${pkg.version}). Update: ${updateCommand(latest)}`;
+
+/** The announcement, line by line, to show in a box. */
+export const updateLines = (latest: string) => [
+  `${mark(`Loadken ${latest} is out`)} · you have ${pkg.version}`,
+  "You are probably missing new features and fixes.",
+  "",
+  fact("Update", `${updateCommand(latest)} (in any of your projects)`),
+  fact("Changelog", CHANGELOG),
+];
+
+/** The announcement in Markdown, for the places that render it. */
+export const updateQuote = (latest: string) =>
+  [
+    `> **Loadken ${latest} is out** · you have ${pkg.version}`,
+    ">",
+    `> You are probably missing new features and fixes: [see what's new](${CHANGELOG}).`,
+    ">",
+    `> Update it: run \`${updateCommand(latest)}\` in any of your projects. Your agents use it from their next session.`,
+  ].join("\n");
+
+/** Asks the agent to show the announcement: not every app shows what a hook tells the user. */
+export const updateRequest = (latest: string) =>
+  `Loadken: a new version of Loadken is out. Start your next answer with this box, as it is, then go on. Show it only once:\n${updateQuote(latest)}`;

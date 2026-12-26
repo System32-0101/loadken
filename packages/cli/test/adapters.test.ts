@@ -59,6 +59,12 @@ test("Antigravity: the answer has only injectSteps, or nothing, as strict protoj
   expect(antigravity.render(null, answer)).toBe("{}");
 });
 
+test("announces a new version as each agent shows it: a box in plain text, or a Markdown quote", () => {
+  // The box starts on a line of its own, after the hook's name.
+  expect(adapterFor().announce("0.1.0-alpha.99")).toStartWith("\n╭");
+  expect(antigravity.announce("0.1.0-alpha.99")).toStartWith("> **Loadken 0.1.0-alpha.99 is out**");
+});
+
 test("Claude Code and Codex keep their contract", () => {
   const claude = adapterFor();
   expect(adapterFor("codex")).toBe(claude);

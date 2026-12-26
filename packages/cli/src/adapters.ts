@@ -3,6 +3,9 @@
  * the normalized event and answers with plain text, so a new agent needs only an adapter here.
  */
 
+import { box } from "./ui.ts";
+import { updateLines, updateQuote } from "./update.ts";
+
 /** A hook event, the same for every agent. */
 export interface HookEvent {
   /** The start of a session, or a prompt the user just sent. */
@@ -24,6 +27,8 @@ export interface Adapter {
   parse(input: Record<string, unknown>): HookEvent | null;
   /** What to write to stdout. */
   render(event: HookEvent | null, answer: Answer): string;
+  /** How a newer version stands out where the agent shows the message, which goes under it. */
+  announce(latest: string): string;
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
@@ -55,6 +60,8 @@ const claudeCode: Adapter = {
       ...(context && { hookSpecificOutput: { hookEventName, additionalContext: context } }),
     });
   },
+  // The agent writes the hook's name before the first line: the box starts on the next one.
+  announce: (latest) => ["", ...box(updateLines(latest))].join("\n"),
 };
 
 /**
@@ -92,6 +99,8 @@ const antigravity: Adapter = {
           }
         : {},
     ),
+  // It shows Markdown, where the rows of a box would run together. A blank line ends the quote.
+  announce: (latest) => `${updateQuote(latest)}\n`,
 };
 
 export const ADAPTERS: Record<string, Adapter> = {
